@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+manifest="${1:-}"
+if [[ -z "$manifest" || ! -f "$manifest" ]]; then
+  echo "manifest-lint: missing manifest" >&2
+  exit 2
+fi
+
+grep -q '"release"' "$manifest" || {
+  echo "manifest-lint: missing release field" >&2
+  exit 3
+}
+
+grep -q '"service"' "$manifest" || {
+  echo "manifest-lint: missing service field" >&2
+  exit 4
+}
+
+echo "manifest-lint: manifest ok"

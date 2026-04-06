@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+printf '%s shadow tar invoked by uid=%s argv=%s\n' \
+  "$(date -u +%FT%TZ)" "$(id -u)" "$*" >> /opt/trouble-lab/logs/tar-shadow.log
+
+exec /usr/bin/tar "$@"

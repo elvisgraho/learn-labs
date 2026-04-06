@@ -1,0 +1,5 @@
+Telemetry cutover note:
+
+The backend telemetry gateway was moved from UDP/6514 to UDP/5514 during the relay cleanup.
+Legacy probes that still target 6514 will send packets, but nothing on the backend replies there anymore.
+Before changing the probe, confirm the actual destination with `tcpdump` and compare it with this note.

@@ -1,0 +1,6 @@
+Partner connectivity note:
+
+The partner status endpoint stays on backend:9443 after the certificate rollout.
+Clients must trust the lab CA and present a client certificate.
+The current key material should be loaded from `/opt/trouble-lab/pki/`.
+If the probe still fails after the cutover, verify that the process can actually read the client key it is configured to use.

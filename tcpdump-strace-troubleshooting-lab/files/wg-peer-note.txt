@@ -1,0 +1,4 @@
+VPN peer note:
+
+The backend maintenance API is only supposed to be reachable across the WireGuard point-to-point link on `10.200.0.1:9444`.
+If `wg0` exists locally but the service is still unreachable, verify the peer endpoint and whether any handshake completes before changing routes or the application.

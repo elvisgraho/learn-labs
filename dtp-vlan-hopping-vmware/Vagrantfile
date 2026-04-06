@@ -1,0 +1,133 @@
+LAB_RESOURCES = {
+  "attacker" => { memory: 2048, cpus: 2 },
+  "workstation" => { memory: 1024, cpus: 1 },
+  "fileshare" => { memory: 1024, cpus: 1 }
+}.freeze
+
+# These map the lab endpoints onto the repository-wide shared CML links.
+LAB_NETWORKS = {
+  "attacker" => {
+    network_name: "lab-core-1",
+    ip: nil
+  },
+  "workstation" => {
+    network_name: "lab-core-2",
+    ip: "10.120.10.4",
+    netmask: "255.255.255.0",
+    gateway: "10.120.10.254"
+  },
+  "fileshare" => {
+    network_name: "lab-core-3",
+    ip: "10.120.30.2",
+    netmask: "255.255.255.0",
+    gateway: "10.120.30.254"
+  }
+}.freeze
+
+# This lab creates only endpoint VMs. Cisco nodes live in the shared CML platform.
+LAB_MACHINES = {
+  "attacker" => {
+    box: "kalilinux/rolling",
+    hostname: "dtp-attacker",
+    provision: <<-'SHELL'
+      set -eux
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y yersinia tcpdump vlan net-tools
+    SHELL
+  },
+  "workstation" => {
+    box: "bento/ubuntu-22.04",
+    hostname: "vlan10-workstation",
+    provision: <<-'SHELL'
+      set -eux
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y net-tools iputils-ping traceroute
+    SHELL
+  },
+  "fileshare" => {
+    box: "bento/ubuntu-22.04",
+    hostname: "vlan30-fileshare",
+    provision: <<-'SHELL'
+      set -eux
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y samba net-tools iputils-ping
+
+      mkdir -p /srv/fileshare
+      chown -R vagrant:vagrant /srv/fileshare
+      printf '%s\n' 'DTP VLAN hopping lab share' >/srv/fileshare/README.txt
+
+      cat >/etc/samba/smb.conf <<'EOF'
+      [global]
+         workgroup = WORKGROUP
+         server role = standalone server
+         map to guest = Bad User
+         usershare allow guests = yes
+
+      [fileshare]
+         path = /srv/fileshare
+         browseable = yes
+         read only = no
+         guest ok = yes
+      EOF
+
+      systemctl enable smbd
+      systemctl restart smbd
+    SHELL
+  }
+}.freeze
+
+def configure_lab_network(machine, name)
+  network = LAB_NETWORKS.fetch(name)
+
+  if network[:ip]
+    machine.vm.network "private_network",
+      ip: network[:ip],
+      netmask: network[:netmask],
+      gateway: network[:gateway],
+      virtualbox__intnet: network[:network_name],
+      vmware__net_if_name: network[:network_name]
+  else
+    machine.vm.network "private_network",
+      auto_config: false,
+      virtualbox__intnet: network[:network_name],
+      vmware__net_if_name: network[:network_name]
+  end
+end
+
+def configure_provider(machine, name, settings, resources)
+  machine.vm.provider "vmware_desktop" do |v|
+    v.gui = false
+    v.vmx["displayName"] = settings[:hostname]
+    v.vmx["memsize"] = resources[:memory].to_s
+    v.vmx["numvcpus"] = resources[:cpus].to_s
+  end
+
+  machine.vm.provider "virtualbox" do |v|
+    v.name = settings[:hostname]
+    v.memory = resources[:memory]
+    v.cpus = resources[:cpus]
+  end
+end
+
+Vagrant.configure("2") do |config|
+  config.vm.box_check_update = false
+  config.vm.boot_timeout = 600
+
+  LAB_MACHINES.each do |name, settings|
+    resources = LAB_RESOURCES.fetch(name)
+
+    config.vm.define name do |machine|
+      machine.vm.box = settings[:box]
+      machine.vm.hostname = settings[:hostname]
+      machine.vm.synced_folder ".", "/vagrant", disabled: true
+
+      configure_lab_network(machine, name)
+      configure_provider(machine, name, settings, resources)
+
+      machine.vm.provision "shell", inline: settings[:provision]
+    end
+  end
+end

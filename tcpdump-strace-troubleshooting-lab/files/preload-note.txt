@@ -1,0 +1,5 @@
+Operations note:
+
+The support team briefly tested a userland instrumentation shim with `support-report` during an incident review.
+The helper itself is still expected to run normally and does not need any third-party plugin to produce its report.
+If extra code is being injected before the helper starts, determine whether that is still required or whether it has become persistence.

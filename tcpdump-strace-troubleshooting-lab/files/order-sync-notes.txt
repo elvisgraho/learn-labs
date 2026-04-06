@@ -1,0 +1,5 @@
+Ops note:
+
+Inventory sync was moved during the TLS cleanup window.
+The client should now reach `inventory-api.internal` on `8443`, and that name should resolve to the backend host.
+If order-sync still fails after the cutover, verify what the process is actually connecting to before changing the binary.
