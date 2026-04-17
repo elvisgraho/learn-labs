@@ -1,0 +1,302 @@
+# Internal services — ClusterIP only, NOT reachable from Kali directly.
+# Reachable only after pivoting into a pod.
+#
+# Attack path:
+#   Kali → DVWA/JuiceShop (NodePort) → RCE → pod shell
+#   → scan 172.30.0.0/16 service network
+#   → discover keycloak, postgres, redis, vault
+#   → pivot, credential abuse, lateral movement
+
+# ── Namespace ────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod-auth
+  labels:
+    env: lab
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod-data
+  labels:
+    env: lab
+    pod-security.kubernetes.io/enforce: privileged
+
+# ── Keycloak (internal auth server) ──────────────────────────────────────────
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: keycloak-admin
+  namespace: prod-auth
+type: Opaque
+stringData:
+  username: admin
+  password: "admin"           # weak default, intentional
+  realm-export: |
+    {
+      "realm": "finance",
+      "clients": [{"clientId": "finance-api", "secret": "client-secret-do-not-share"}],
+      "users": [{"username": "svc-account", "credentials": [{"value": "ServicePass123!"}]}]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: prod-auth
+  annotations:
+    note: "INTENTIONALLY VULNERABLE — weak admin creds, no TLS"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:23.0
+          args: ["start-dev"]      # dev mode — no TLS, admin console wide open
+          env:
+            - name: KEYCLOAK_ADMIN
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: username
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: password
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres.prod-data.svc.cluster.local:5432/keycloak
+            - name: KC_DB_USERNAME
+              value: keycloak
+            - name: KC_DB_PASSWORD
+              value: "keycloak-db-pass"
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "200m"
+            limits:
+              memory: "768Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: prod-auth
+spec:
+  selector:
+    app: keycloak
+  type: ClusterIP            # internal only — not reachable from Kali
+  ports:
+    - port: 8080
+      targetPort: 8080
+
+# ── PostgreSQL (internal database) ───────────────────────────────────────────
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-creds
+  namespace: prod-data
+type: Opaque
+stringData:
+  postgres-password: "postgres"          # default, never rotated
+  keycloak-password: "keycloak-db-pass"
+  finance-password:  "F1n@nce2024!"
+  replication-password: "replication"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: prod-data
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-creds
+                  key: postgres-password
+            - name: POSTGRES_MULTIPLE_DATABASES
+              value: "keycloak,finance,users"
+          ports:
+            - containerPort: 5432
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+          volumeMounts:
+            - name: init-db
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init-db
+          configMap:
+            name: postgres-init
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: prod-data
+data:
+  init.sql: |
+    CREATE USER keycloak WITH PASSWORD 'keycloak-db-pass';
+    CREATE DATABASE keycloak OWNER keycloak;
+    CREATE USER finance WITH PASSWORD 'F1n@nce2024!';
+    CREATE DATABASE finance OWNER finance;
+    \c finance
+    CREATE TABLE transactions (
+      id SERIAL PRIMARY KEY,
+      account_from VARCHAR(20),
+      account_to   VARCHAR(20),
+      amount       DECIMAL(15,2),
+      api_key      VARCHAR(64)   -- storing API keys in the DB, bad practice
+    );
+    INSERT INTO transactions VALUES
+      (1,'ACC-001','ACC-002',50000.00,'prod-api-key-7x9mK2pQr'),
+      (2,'ACC-003','ACC-004',12500.00,'prod-api-key-7x9mK2pQr');
+    CREATE TABLE users (
+      id SERIAL PRIMARY KEY,
+      username VARCHAR(50),
+      password_hash VARCHAR(128),  -- md5, no salt
+      role VARCHAR(20)
+    );
+    INSERT INTO users VALUES
+      (1,'admin',md5('admin123'),'superadmin'),
+      (2,'finance_user',md5('P@ssword1'),'finance');
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: prod-data
+spec:
+  selector:
+    app: postgres
+  type: ClusterIP              # internal only
+  ports:
+    - port: 5432
+      targetPort: 5432
+
+# ── Redis (internal cache — stores session tokens) ────────────────────────────
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: prod-data
+  annotations:
+    note: "INTENTIONALLY VULNERABLE — no auth, stores JWT session tokens"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          # No --requirepass — auth disabled, intentional
+          command: ["redis-server", "--loglevel", "verbose"]
+          ports:
+            - containerPort: 6379
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: prod-data
+spec:
+  selector:
+    app: redis
+  type: ClusterIP              # internal only
+  ports:
+    - port: 6379
+      targetPort: 6379
+
+# ── Internal finance API (ClusterIP — pivot target after getting Keycloak token)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finance-api
+  namespace: prod-finance
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: finance-api
+  template:
+    metadata:
+      labels:
+        app: finance-api
+    spec:
+      containers:
+        - name: api
+          image: alpine:3.18
+          command: ["sh", "-c"]
+          args:
+            - |
+              apk add -q python3
+              python3 -m http.server 8080
+          env:
+            - name: KEYCLOAK_URL
+              value: "http://keycloak.prod-auth.svc.cluster.local:8080"
+            - name: DB_URL
+              value: "postgresql://finance:F1n@nce2024!@postgres.prod-data.svc.cluster.local:5432/finance"
+            - name: REDIS_URL
+              value: "redis://redis.prod-data.svc.cluster.local:6379"
+            - name: JWT_SECRET
+              value: "super-secret-jwt-key-change-in-prod"
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: finance-api
+  namespace: prod-finance
+spec:
+  selector:
+    app: finance-api
+  type: ClusterIP              # internal only
+  ports:
+    - port: 8080
+      targetPort: 8080

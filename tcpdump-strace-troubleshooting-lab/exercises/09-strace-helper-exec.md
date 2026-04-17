@@ -1,65 +1,14 @@
-# Exercise 9: Release Auditor Fails On Helper Exec
+# Exercise 09: release-auditor fails, linter never runs
 
-## Story
+`release-auditor` exits "fatal: release audit failed". The wrapper binary forks a helper to lint a release manifest. No lint output is produced. The manifest file is untouched and valid. The binary itself has not changed.
 
-A release validation wrapper called `release-auditor` is supposed to run a manifest linter before a deployment is approved. The wrapper now exits with:
+## Objective
 
-```text
-fatal: release audit failed
-```
-
-The manifest looks normal, and the deployment team says nothing changed in the wrapper itself. You need to determine whether the breakage is in wrapper logic, helper discovery, or the helper binary itself.
-
-## Assignment
-
-- trace the wrapper and all child processes it starts
-- determine whether linting ever actually begins
-- identify the failing `execve` path and the runtime state that produced it
-- explain why the wrapper message is too generic to diagnose the issue by itself
-- correct the stale runtime path and verify that the helper executes successfully
-
-## Initial access
-
-On `opsbox`:
-
-```bash
-/opt/trouble-lab/bin/release-auditor
-strace -f -s 256 -o /tmp/release-auditor.strace /opt/trouble-lab/bin/release-auditor
-```
-
-Useful follow-up:
-
-```bash
-grep -n 'execve\|manifest-lint\|ENOENT\|release-auditor.conf' /tmp/release-auditor.strace
-cat /opt/trouble-lab/exercises/09-exec/release-auditor.conf
-ls -l /opt/trouble-lab/tools/releases
-```
-
-## Deliverable standard
-
-- Which helper path is the wrapper trying to execute?
-- Does the failure happen before linting starts, or inside the linter?
-- Which `execve` call fails, and with what error?
-- What local runtime path needs to be corrected?
-- Why do you need `strace -f` here instead of tracing only the parent?
-
-## Scope
-
-The relevant files are:
-
-```text
-/opt/trouble-lab/exercises/09-exec/release-auditor.conf
-/opt/trouble-lab/tools/releases/
-```
-
-After correcting the local runtime path, rerun:
-
-```bash
-/opt/trouble-lab/bin/release-auditor
-```
+Prove whether the failure occurs inside the wrapper's own logic or in the child it spawns. Tracing only the parent process is not sufficient — the interesting failure happens in the child exec path. Recover the exact binary path the wrapper attempts to execute, identify the errno returned by the exec syscall, and determine what exists at that path versus what the wrapper expects. Fix only the stale path reference without changing the manifest or the wrapper binary.
 
 ## Success criteria
 
-- a trace file is written by `strace`
-- you can point to the exact failing `execve`
-- the wrapper succeeds after fixing the stale helper path
+- Show the exact `execve` call from the trace, including the full path argument and the errno
+- Explain why the path fails: missing binary, broken symlink, or wrong directory — with filesystem evidence
+- Identify the specific path element that is stale and what the correct value should be
+- Confirm `release-auditor` prints a successful validation after the fix

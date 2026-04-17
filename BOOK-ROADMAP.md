@@ -10,7 +10,7 @@ The model is simple:
 
 ## Current foundation
 
-- `dtp-vlan-hopping-vmware/`: first Cisco Layer 2 attack lab
+- `dtp-vlan-hopping/`: first Cisco Layer 2 attack lab
 
 ## Planned directions
 

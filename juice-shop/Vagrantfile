@@ -1,0 +1,32 @@
+Vagrant.configure("2") do |config|
+  config.vm.box              = "bento/ubuntu-22.04"
+  config.vm.hostname         = "juice-shop"
+  config.vm.box_check_update = false
+
+  config.vm.provider "vmware_desktop" do |v|
+    v.gui                           = false
+    v.vmx["displayName"]            = "juice-shop"
+    v.vmx["numvcpus"]               = "2"
+    v.vmx["memsize"]                = "2048"
+    v.vmx["ulm.disableMitigations"] = "TRUE"
+  end
+
+  # Juice Shop on host at http://localhost:3000
+  config.vm.network "forwarded_port", guest: 3000, host: 3000, host_ip: "127.0.0.1"
+
+  # Private network so scanners running in other VMs can reach it directly
+  config.vm.network "private_network", ip: "192.168.56.200"
+
+  config.vm.provision "shell", path: "provision.sh"
+
+  config.vm.post_up_message = <<~MSG
+    ============================================================
+    Juice Shop running.
+
+      http://localhost:3000          (from Windows host)
+      http://192.168.56.200:3000     (from other lab VMs)
+
+    vagrant ssh  →  docker logs juice-shop -f
+    ============================================================
+  MSG
+end

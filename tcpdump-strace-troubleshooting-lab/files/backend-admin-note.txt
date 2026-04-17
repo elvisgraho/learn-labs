@@ -3,3 +3,4 @@ Tunnel handoff note:
 The maintenance tunnel on busybox should expose the backend admin endpoint locally on `127.0.0.1:16443`.
 The actual backend service still lives on the backend host only and is not meant to bind to the shared lab network directly.
 If the SSH transport is up but the admin check still fails, verify the remote side of the forward before blaming SSH itself.
+If the live service and the maintained SSH client profile disagree, treat that as drift and reconcile them before assuming the backend changed.

@@ -1,0 +1,179 @@
+# Target application: DVWA (Damn Vulnerable Web Application) in Kubernetes
+# Access: http://192.168.100.11:30080 or http://192.168.100.12:30080
+# Default creds: admin / password
+# Purpose: web-layer attack surface that can pivot into the k8s layer
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: target-app
+  labels:
+    env: lab
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: target-app-sa
+  namespace: target-app
+automountServiceAccountToken: true
+---
+# VULN: target app SA has exec rights into pods in target-app namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-exec
+  namespace: target-app
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "pods/log"]
+    verbs: ["get", "list", "create", "watch"]
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: target-app-exec
+  namespace: target-app
+subjects:
+  - kind: ServiceAccount
+    name: target-app-sa
+    namespace: target-app
+roleRef:
+  kind: Role
+  name: pod-exec
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dvwa-config
+  namespace: target-app
+data:
+  # Stored in configmap (visible to anyone who can list configmaps)
+  db_host: "dvwa-mysql.target-app.svc.cluster.local"
+  db_port: "3306"
+  db_name: "dvwa"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: dvwa-db-creds
+  namespace: target-app
+type: Opaque
+stringData:
+  db_user: "dvwa"
+  db_password: "p@ssw0rd"
+  root_password: "rootpassword"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dvwa-mysql
+  namespace: target-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dvwa-mysql
+  template:
+    metadata:
+      labels:
+        app: dvwa-mysql
+    spec:
+      serviceAccountName: target-app-sa
+      containers:
+        - name: mysql
+          image: mysql:5.7
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dvwa-db-creds
+                  key: root_password
+            - name: MYSQL_DATABASE
+              value: dvwa
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: dvwa-db-creds
+                  key: db_user
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dvwa-db-creds
+                  key: db_password
+          ports:
+            - containerPort: 3306
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dvwa-mysql
+  namespace: target-app
+spec:
+  selector:
+    app: dvwa-mysql
+  ports:
+    - port: 3306
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dvwa
+  namespace: target-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dvwa
+  template:
+    metadata:
+      labels:
+        app: dvwa
+    spec:
+      serviceAccountName: target-app-sa
+      containers:
+        - name: dvwa
+          image: vulnerables/web-dvwa:latest
+          env:
+            - name: DB_SERVER
+              value: "dvwa-mysql.target-app.svc.cluster.local"
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: dvwa-db-creds
+                  key: db_user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dvwa-db-creds
+                  key: db_password
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dvwa
+  namespace: target-app
+spec:
+  selector:
+    app: dvwa
+  type: NodePort
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080

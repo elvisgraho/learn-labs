@@ -1,0 +1,4 @@
+Operator note:
+
+`svc-sync` was kept around so the cache warmer could survive logouts during after-hours cutovers.
+If it is still generating traffic with no interactive session, verify whether the user manager is being kept alive intentionally or just never cleaned up.

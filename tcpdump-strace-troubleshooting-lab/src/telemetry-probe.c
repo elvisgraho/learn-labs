@@ -13,6 +13,7 @@
 struct app_config {
     char collector_host[128];
     char collector_port[32];
+    char source_port[32];
     char probe_id[64];
 };
 
@@ -47,6 +48,8 @@ static int load_config(struct app_config *cfg) {
             snprintf(cfg->collector_host, sizeof(cfg->collector_host), "%s", eq + 1);
         } else if (strcmp(line, "COLLECTOR_PORT") == 0) {
             snprintf(cfg->collector_port, sizeof(cfg->collector_port), "%s", eq + 1);
+        } else if (strcmp(line, "SOURCE_PORT") == 0) {
+            snprintf(cfg->source_port, sizeof(cfg->source_port), "%s", eq + 1);
         } else if (strcmp(line, "PROBE_ID") == 0) {
             snprintf(cfg->probe_id, sizeof(cfg->probe_id), "%s", eq + 1);
         }
@@ -60,6 +63,8 @@ int main(void) {
     struct app_config cfg;
     struct addrinfo hints;
     struct addrinfo *result = NULL;
+    struct addrinfo bind_hints;
+    struct addrinfo *bind_result = NULL;
     int sock = -1;
     struct timeval timeout = {2, 0};
     char payload[256];
@@ -76,27 +81,56 @@ int main(void) {
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_DGRAM;
 
-    if (getaddrinfo(cfg.collector_host, cfg.collector_port, &hints, &result) != 0) {
+    memset(&bind_hints, 0, sizeof(bind_hints));
+    bind_hints.ai_family = AF_UNSPEC;
+    bind_hints.ai_socktype = SOCK_DGRAM;
+    bind_hints.ai_flags = AI_PASSIVE;
+
+    if (getaddrinfo(NULL, cfg.source_port, &bind_hints, &bind_result) != 0) {
         fprintf(stderr, "fatal: telemetry collector unavailable\n");
         return 2;
     }
 
-    sock = socket(result->ai_family, result->ai_socktype, result->ai_protocol);
-    if (sock < 0) {
-        freeaddrinfo(result);
+    if (getaddrinfo(cfg.collector_host, cfg.collector_port, &hints, &result) != 0) {
+        freeaddrinfo(bind_result);
         fprintf(stderr, "fatal: telemetry collector unavailable\n");
         return 3;
+    }
+
+    sock = socket(result->ai_family, result->ai_socktype, result->ai_protocol);
+    if (sock < 0) {
+        freeaddrinfo(bind_result);
+        freeaddrinfo(result);
+        fprintf(stderr, "fatal: telemetry collector unavailable\n");
+        return 4;
+    }
+
+    if (bind(sock, bind_result->ai_addr, bind_result->ai_addrlen) < 0) {
+        freeaddrinfo(bind_result);
+        freeaddrinfo(result);
+        fprintf(stderr, "fatal: telemetry collector unavailable\n");
+        close(sock);
+        return 5;
+    }
+
+    freeaddrinfo(bind_result);
+
+    if (connect(sock, result->ai_addr, result->ai_addrlen) < 0) {
+        freeaddrinfo(result);
+        fprintf(stderr, "fatal: telemetry collector unavailable\n");
+        close(sock);
+        return 6;
     }
 
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
 
     snprintf(payload, sizeof(payload), "probe_id=%s;event=healthcheck", cfg.probe_id);
-    sent = sendto(sock, payload, strlen(payload), 0, result->ai_addr, result->ai_addrlen);
+    sent = send(sock, payload, strlen(payload), 0);
     freeaddrinfo(result);
     if (sent < 0) {
         fprintf(stderr, "fatal: telemetry collector unavailable\n");
         close(sock);
-        return 4;
+        return 7;
     }
 
     received = recv(sock, reply, sizeof(reply) - 1, 0);

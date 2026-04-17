@@ -1,0 +1,47 @@
+# VULN: OpenShift Security Context Constraint — overly permissive SCC.
+# Apply this on a real OKD cluster. On kubeadm, it's a reference for study.
+# Attack: oc adm policy add-scc-to-user vuln-permissive -z vuln-app-sa -n vuln-app
+# Then schedule pods with hostPID, hostNetwork, any UID, any capabilities.
+#
+# On kubeadm (no OKD), use the PSA-bypass annotation instead:
+#   pod-security.kubernetes.io/enforce: privileged
+#
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: vuln-permissive
+  annotations:
+    note: "INTENTIONALLY VULNERABLE - lab use only"
+allowPrivilegedContainer: true
+allowHostPID: true
+allowHostIPC: true
+allowHostNetwork: true
+allowHostDirVolumePlugin: true
+allowHostPorts: true
+allowPrivilegeEscalation: true
+defaultAllowPrivilegeEscalation: true
+allowedCapabilities:
+  - "*"
+fsGroup:
+  type: RunAsAny
+runAsUser:
+  type: RunAsAny
+seLinuxContext:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+volumes:
+  - "*"
+users:
+  - system:serviceaccount:vuln-app:vuln-app-sa
+groups: []
+---
+# kubeadm equivalent: label the namespace to allow privileged pods
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vuln-app
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/audit: privileged

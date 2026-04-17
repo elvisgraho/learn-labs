@@ -1,60 +1,14 @@
-# Exercise 12: Attach To A Running Mirror Uploader And Recover Its Token
+# Exercise 12: recover auth material from a running uploader
 
-## Story
+A root-owned upload service has been running on `busybox` for days. The token file it reads is protected: `root:root 0600`. A pentest lead wants to know whether that protection means the token is unrecoverable to a non-root operator, or whether live process state tells a different story.
 
-On `busybox`, a root-owned mirror uploader has been running for days and operations does not want it restarted during the maintenance window. A pentest lead wants to know what internal endpoint it talks to and whether its authentication material can be recovered from live execution.
+## Objective
 
-Your job is to attach to the already-running process, wait for its next upload cycle, and extract the high-value data without modifying the service.
-
-## Assignment
-
-- identify the long-lived parent process that owns the upload loop
-- attach `strace` to the running process instead of starting a fresh trace from launch
-- follow child processes closely enough to catch the helper it spawns on each upload interval
-- recover the internal endpoint and bearer token used for authentication
-- explain why this is a realistic post-exploitation data-exposure path
-
-## Initial access
-
-On `busybox`:
-
-```bash
-systemctl status mirror-uploader.service
-pgrep -af mirror-uploader
-sudo strace -f -s 256 -e execve -p <running-pid>
-```
-
-Useful follow-up:
-
-```bash
-systemctl cat mirror-uploader.service
-sed -n '1,220p' /usr/local/sbin/mirror-uploader
-cat /opt/trouble-lab/exercises/12-attach-token/ops-note.txt
-journalctl -u mirror-uploader.service -n 20
-```
-
-## Deliverable standard
-
-- Which already-running process should you attach to?
-- Which child process actually performs the network request?
-- What exact internal URL does the job hit?
-- What bearer token or equivalent credential appears in live execution?
-- Why is passing this data through helper arguments dangerous even on an internal host?
-
-## Scope
-
-Relevant files and runtime evidence:
-
-```text
-/usr/local/sbin/mirror-uploader
-/etc/systemd/system/mirror-uploader.service
-/opt/trouble-lab/exercises/12-attach-token/ops-note.txt
-```
-
-You do not need to restart the service. Wait for the next interval and collect the evidence live.
+Attach to the running process without restarting it and recover the authentication token as it appears in live execution. The service spawns a child process on a fixed interval; the token does not appear in `/proc/<pid>/environ` or the parent's command line — it becomes visible only during child execution. Determine the interval, attach early enough to catch the next child spawn, and extract the token from the exec arguments. Explain specifically why the file permission model fails to prevent this class of credential observation post-exploitation.
 
 ## Success criteria
 
-- you can attach to the live process and follow the right child execution path
-- you can recover the internal endpoint and token from the trace
-- you can explain why `strace -f -p` is useful here when startup tracing is not practical
+- State the PID of the process you attach to and the interval between child spawns
+- Show the exact `execve` syscall from the trace with the full argument vector containing the token
+- State the token value and the URL the child is called with
+- Explain the gap between "file is 0600 root-only" and "token is unrecoverable," and name one host hardening measure that would close it

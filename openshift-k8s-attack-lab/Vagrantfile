@@ -1,0 +1,224 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# OpenShift Attack Lab — Full Single Node (CRC + OKD)
+#
+# CRC (OpenShift Local) runs INSIDE this VM using nested virtualization.
+# OKD preset = community OpenShift, no Red Hat account or pull secret needed.
+#
+# What you get:
+#   - Full OpenShift 4.x (same binaries as production)
+#   - Web console at https://console-openshift-console.apps-crc.testing
+#   - SCCs, Routes, BuildConfigs, OAuth, OperatorHub
+#   - oc + kubectl pre-configured
+#   - All attack tools installed
+#   - Vulnerable manifests auto-applied
+#
+# Resource requirements:
+#   RAM : 20 GB  (14 GB for CRC's inner VM + 4 GB OS overhead)
+#   CPU : 6 vCPU (4 for CRC + 2 for host OS)
+#   Disk: 80 GB
+#
+# IMPORTANT — VMware:
+#   Nested virtualization must be enabled in VMware Workstation settings:
+#   VM Settings → Processors → Enable "Virtualize Intel VT-x/EPT or AMD-V/RVI"
+#
+# Usage:
+#   vagrant up                   # ~30-60 min (downloads ~10 GB OKD bundle)
+#   vagrant ssh
+#   crc status
+#   oc get nodes
+#   oc get scc
+#
+# Browser access from Windows host — add to C:\Windows\System32\drivers\etc\hosts:
+#   192.168.56.10  api.crc.testing
+#   192.168.56.10  console-openshift-console.apps-crc.testing
+#   192.168.56.10  oauth-openshift.apps-crc.testing
+#   192.168.56.10  default-route-openshift-image-registry.apps-crc.testing
+# Then open: https://console-openshift-console.apps-crc.testing
+# Login: kubeadmin / (run: vagrant ssh -c "crc console --credentials")
+
+Vagrant.configure("2") do |config|
+  config.vm.box              = "generic/rocky9"
+  config.vm.hostname         = "openshift-lab"
+  config.vm.box_check_update = false
+
+  # Private network — used for browser access to CRC console
+  config.vm.network "private_network", ip: "192.168.56.10"
+
+  config.vm.provider "vmware_desktop" do |v|
+    v.vmx["memsize"]      = "20480"
+    v.vmx["numvcpus"]     = "6"
+    v.vmx["vhv.enable"]   = "TRUE"   # nested virtualization
+    v.vmx["displayName"]  = "openshift-lab"
+  end
+
+  config.vm.provider "virtualbox" do |v|
+    v.memory = 20480
+    v.cpus   = 6
+    v.name   = "openshift-lab"
+    v.customize ["modifyvm", :id, "--nested-hw-virt", "on"]
+  end
+
+  # Long timeout — CRC downloads ~10 GB OKD bundle on first start
+  config.vm.boot_timeout = 600
+
+  config.vm.provision "shell", privileged: true, inline: <<~'SHELL'
+    set -euo pipefail
+    echo "[*] === OpenShift Lab Provisioner (CRC + OKD) ==="
+
+    # ── System prep ──────────────────────────────────────────────────────────
+    dnf install -y epel-release 2>/dev/null || true
+    dnf install -y \
+      qemu-kvm libvirt virt-install libvirt-daemon-kvm \
+      NetworkManager socat iproute iptables \
+      curl wget jq tar xz python3-pip
+
+    systemctl enable --now libvirtd
+    usermod -aG libvirt vagrant
+    usermod -aG kvm    vagrant
+
+    # Verify nested virt is available
+    if ! grep -q -m1 'vmx\|svm' /proc/cpuinfo; then
+      echo "[!] WARNING: No hardware virtualization detected."
+      echo "[!] Enable nested virt in VMware: VM Settings > Processors > Virtualize VT-x"
+      echo "[!] CRC will likely fail without it."
+    fi
+
+    # ── CRC binary ───────────────────────────────────────────────────────────
+    CRC_VERSION="2.38.0"
+    echo "[*] Installing CRC ${CRC_VERSION}"
+    curl -fsSL \
+      "https://developers.redhat.com/content-gateway/file/pub/openshift-v4/clients/crc/${CRC_VERSION}/crc-linux-amd64.tar.xz" \
+      -o /tmp/crc.tar.xz
+    tar -xJf /tmp/crc.tar.xz -C /tmp/
+    install -m 0755 /tmp/crc-linux-*/crc /usr/local/bin/crc
+    rm -rf /tmp/crc.tar.xz /tmp/crc-linux-*
+
+    # ── oc CLI ───────────────────────────────────────────────────────────────
+    OC_VER="4.14.0-0.okd-2023-12-01-225814"
+    curl -fsSL \
+      "https://github.com/okd-project/okd/releases/download/${OC_VER}/openshift-client-linux-${OC_VER}.tar.gz" \
+      -o /tmp/oc.tar.gz
+    tar -xzf /tmp/oc.tar.gz -C /usr/local/bin oc 2>/dev/null || true
+    chmod +x /usr/local/bin/oc
+    rm -f /tmp/oc.tar.gz
+
+    # ── Attack tools ─────────────────────────────────────────────────────────
+    pip3 install kube-hunter --quiet 2>/dev/null || true
+
+    curl -fsSL "https://github.com/inguardians/peirates/releases/latest/download/peirates-linux-amd64.tar.gz" \
+      -o /tmp/peirates.tar.gz
+    tar -xzf /tmp/peirates.tar.gz -C /tmp/ 2>/dev/null || true
+    find /tmp -maxdepth 3 -name "peirates" -type f \
+      -exec install -m 0755 {} /usr/local/bin/peirates \; 2>/dev/null || true
+    rm -f /tmp/peirates.tar.gz
+
+    ETCD_VER="v3.5.12"
+    curl -fsSL \
+      "https://storage.googleapis.com/etcd/${ETCD_VER}/etcd-${ETCD_VER}-linux-amd64.tar.gz" \
+      -o /tmp/etcd.tar.gz
+    tar -xzf /tmp/etcd.tar.gz -C /tmp/ \
+      --strip-components=1 "etcd-${ETCD_VER}-linux-amd64/etcdctl"
+    install -m 0755 /tmp/etcdctl /usr/local/bin/etcdctl
+    rm -f /tmp/etcd.tar.gz /tmp/etcdctl
+
+    # ── CRC setup + start (runs as vagrant, CRC refuses to run as root) ──────
+    echo "[*] Running crc setup and start — this downloads ~10 GB. Expect 30-60 min."
+    su - vagrant -c '
+      set -euo pipefail
+      crc config set preset okd         # OKD = community OpenShift, no pull secret
+      crc config set memory 14336       # 14 GB for the inner OKD VM
+      crc config set cpus 4
+      crc config set disk-size 60
+      crc config set consent-telemetry no
+      crc setup
+      crc start
+      echo "[+] CRC started"
+      crc console --credentials
+    '
+
+    # ── kubeconfig ───────────────────────────────────────────────────────────
+    CRC_KUBECONFIG=$(su - vagrant -c "crc oc-env | grep KUBECONFIG | cut -d= -f2 | tr -d \"'\"" 2>/dev/null || \
+                     echo "/home/vagrant/.crc/machines/crc/kubeconfig")
+    mkdir -p /root/.kube
+    cp "${CRC_KUBECONFIG}" /root/.kube/config 2>/dev/null || true
+    su - vagrant -c "mkdir -p ~/.kube && cp ${CRC_KUBECONFIG} ~/.kube/config" 2>/dev/null || true
+
+    # ── Proxy CRC VM ports to the Vagrant VM's private NIC ───────────────────
+    # CRC VM lives on 192.168.130.11. The Vagrant private IP is 192.168.56.10.
+    # socat bridges them so your host browser can reach the console.
+    cat > /etc/systemd/system/crc-proxy-api.service <<'EOF'
+[Unit]
+Description=CRC API proxy
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/socat TCP-LISTEN:6443,fork,reuseaddr TCP:192.168.130.11:6443
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    cat > /etc/systemd/system/crc-proxy-https.service <<'EOF'
+[Unit]
+Description=CRC HTTPS/console proxy
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/socat TCP-LISTEN:443,fork,reuseaddr TCP:192.168.130.11:443
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    cat > /etc/systemd/system/crc-proxy-http.service <<'EOF'
+[Unit]
+Description=CRC HTTP proxy
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/socat TCP-LISTEN:80,fork,reuseaddr TCP:192.168.130.11:80
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable --now crc-proxy-api crc-proxy-https crc-proxy-http
+
+    # ── Shell convenience ────────────────────────────────────────────────────
+    cat >> /home/vagrant/.bashrc <<'EOF'
+
+eval $(crc oc-env 2>/dev/null) || true
+alias k=kubectl
+EOF
+
+    # ── Vulnerable lab manifests ─────────────────────────────────────────────
+    echo "[*] Applying lab manifests..."
+    KUBECONFIG="${CRC_KUBECONFIG}" kubectl apply -f /vagrant/configs/cluster/   2>&1 | tail -5 || true
+    KUBECONFIG="${CRC_KUBECONFIG}" kubectl apply -f /vagrant/configs/vulnerable/ 2>&1 | tail -10 || true
+    KUBECONFIG="${CRC_KUBECONFIG}" kubectl apply -f /vagrant/configs/target/     2>&1 | tail -5 || true
+
+    KUBEADMIN_PASS=$(su - vagrant -c "crc console --credentials 2>/dev/null | grep -oP '(?<=kubeadmin\s)\\S+'" || echo "run: crc console --credentials")
+
+    echo ""
+    echo "[+] =================================================="
+    echo "[+] OpenShift lab ready"
+    echo "[+]"
+    echo "[+] SSH:      vagrant ssh"
+    echo "[+] Console:  https://console-openshift-console.apps-crc.testing"
+    echo "[+] User:     kubeadmin"
+    echo "[+] Password: ${KUBEADMIN_PASS}"
+    echo "[+]"
+    echo "[+] Add to Windows hosts file (C:\Windows\System32\drivers\etc\hosts):"
+    echo "[+]   192.168.56.10  api.crc.testing"
+    echo "[+]   192.168.56.10  console-openshift-console.apps-crc.testing"
+    echo "[+]   192.168.56.10  oauth-openshift.apps-crc.testing"
+    echo "[+]   192.168.56.10  default-route-openshift-image-registry.apps-crc.testing"
+    echo "[+] =================================================="
+  SHELL
+end

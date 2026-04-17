@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+route_file="/opt/trouble-lab/exercises/18-openvpn/partner-admin.routes"
+dev="${dev:-tun0}"
+
+while IFS= read -r cidr; do
+  [[ -z "${cidr}" ]] && continue
+  [[ "${cidr}" =~ ^# ]] && continue
+  /usr/sbin/ip route replace "${cidr}" dev "${dev}"
+done < "${route_file}"

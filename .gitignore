@@ -2,4 +2,4 @@
 .codex
 images
 __pycache__
-tcpdump-strace-troubleshooting-lab/.lab-generated/
+.lab-generated/

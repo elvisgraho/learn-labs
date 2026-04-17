@@ -3,6 +3,8 @@
 import logging
 import socket
 
+EXPECTED_SOURCE_PORT = 40014
+
 
 def main():
     logging.basicConfig(
@@ -18,7 +20,17 @@ def main():
     while True:
         data, addr = sock.recvfrom(2048)
         payload = data.decode("utf-8", errors="replace")
-        logging.info("probe from %s:%s payload=%s", addr[0], addr[1], payload)
+        if addr[1] != EXPECTED_SOURCE_PORT:
+            logging.info(
+                "dropped probe from %s:%s payload=%s reason=unexpected-source-port expected=%s",
+                addr[0],
+                addr[1],
+                payload,
+                EXPECTED_SOURCE_PORT,
+            )
+            continue
+
+        logging.info("accepted probe from %s:%s payload=%s", addr[0], addr[1], payload)
         sock.sendto(b"ack", addr)
 
 

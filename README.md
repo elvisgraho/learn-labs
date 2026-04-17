@@ -1,84 +1,90 @@
 # Learn Labs
 
-This repository holds multiple networking labs.
+This repository is a collection of offensive security and troubleshooting labs.
 
-It is structured like a book that will expand lab by lab:
+Not every lab uses the same platform:
 
-- the repository root holds the shared platform
-- each lab folder is one focused scenario
-- new labs should reuse the same platform and repo conventions
+- some labs are self-contained and run entirely from the lab folder with Vagrant and local VM provisioning
+- some labs need Cisco Modeling Labs Free because the scenario depends on real Cisco router or switch behavior
 
-Helpful root guides:
+The root of the repository is the index for the whole collection, not a promise that every project shares one mandatory platform.
 
-- [CML-QUICK-GUIDE.md](/mnt/c/Users/user/Desktop/learn-labs/CML-QUICK-GUIDE.md): recommended fresh-start platform guide
-- [BOOK-ROADMAP.md](/mnt/c/Users/user/Desktop/learn-labs/BOOK-ROADMAP.md): planned chapter and lab direction
-- [LAB-TEMPLATE.md](/mnt/c/Users/user/Desktop/learn-labs/LAB-TEMPLATE.md): pattern for adding the next lab
+## Lab Types
 
-## Recommended model
+Use this rule of thumb:
 
-Use:
+- if the lab depends on Cisco-specific control plane or forwarding behavior, use CML
+- if the lab is Linux-, Windows-, or service-focused and does not need Cisco emulation, CML is not required
 
-- one shared Cisco Modeling Labs Free instance for the whole repository
-- one folder per lab for endpoint VMs, configs, notes, and exercises
+## Current Labs
 
-That means you import the CML `OVA` once in VMware Workstation, attach and import the `refplat` ISO once, and create separate topologies for each lab.
+### Self-Contained Labs
 
-The shared CML VM should expose a small set of generic external lab links such as:
+- [juice-shop/Vagrantfile](juice-shop/Vagrantfile)
+  OWASP Juice Shop running in Docker inside a single VM.
+  Target for local scanner testing (ZAP, Nuclei, Burp, custom tools).
+  Reachable at `http://localhost:3000` from the host and `http://192.168.56.200:3000` from other lab VMs.
+  Does not require CML.
 
-- `lab-core-1`
-- `lab-core-2`
-- `lab-core-3`
-- `lab-core-4`
+- [openshift-k8s-attack-lab/README.md](openshift-k8s-attack-lab/README.md)
+  Three-node Kubernetes cluster on Rocky Linux 9 with OpenShift-compatible configuration.
+  Intentionally misconfigured: privileged pods, RBAC escalation, exposed etcd, BuildConfig RCE, hostPath escapes.
+  Optional upgrade path to full OKD 4.x documented in POST-VAGRANT-SETUP.md.
+  Does not require CML.
 
-Those links stay stable at the repository root while each individual project decides how to use them.
+- [tcpdump-strace-troubleshooting-lab/README.md](tcpdump-strace-troubleshooting-lab/README.md)
+  Linux troubleshooting and post-exploitation style exercises using `tcpdump`, `strace`, persistence triage, tunnels, and VPN failure analysis.
+  Runs from the lab folder with Vagrant and provisioned hosts.
+  Does not require CML.
 
-## Platform split
+### CML-Backed Labs
 
-Use CML Free for the parts that need real Cisco behavior:
+- [dtp-vlan-hopping/README.md](dtp-vlan-hopping/README.md)
+  DTP abuse and VLAN hopping with Cisco switch and router behavior.
+  Requires CML Free plus the endpoint VMs in the lab folder.
 
-- switches
-- routers
-- VLAN logic
-- trunks
-- Cisco-only features like DTP
+- [gre-tunnel-exploit-lab/README.md](gre-tunnel-exploit-lab/README.md)
+  GRE tunnel trust abuse and spoofed tunnel traffic against a more complex routed topology.
+  This is the lab in the repo that currently needs the more involved CML-style setup with Cisco router emulation.
 
-Use each lab folder for normal endpoint VMs:
+## Shared Guides
 
-- Kali
-- Ubuntu servers
-- Windows clients
-- utility boxes
+- [CML-QUICK-GUIDE.md](CML-QUICK-GUIDE.md)
+  Shared setup guide for the labs that actually need Cisco Modeling Labs Free.
 
-## Workflow
+- [LAB-TEMPLATE.md](LAB-TEMPLATE.md)
+  Template for adding another lab in a way that stays consistent with this repository.
 
-1. Import the shared CML `OVA` in VMware Workstation.
-2. Attach the `refplat` ISO and copy it to disk inside CML.
-3. Start the endpoint VMs from the lab folder.
-4. Build the Cisco topology inside CML.
-5. Map CML external connectors to the shared `lab-core-*` networks the project uses.
-6. Paste the provided configs.
-7. Verify base connectivity.
-8. Run the exercise.
+- [BOOK-ROADMAP.md](BOOK-ROADMAP.md)
+  Planned direction for future chapters and lab coverage.
 
-## DTP lab
+## How To Choose A Lab
 
-Start with:
+If you want a fast start:
 
-- [dtp-vlan-hopping-vmware/README.md](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/README.md)
-- [dtp-vlan-hopping-vmware/POST-VAGRANT-SETUP.md](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/POST-VAGRANT-SETUP.md)
-- [dtp-vlan-hopping-vmware/LAB-BACKGROUND.md](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/LAB-BACKGROUND.md)
+- use [tcpdump-strace-troubleshooting-lab/README.md](tcpdump-strace-troubleshooting-lab/README.md) if you want a self-contained lab with no CML dependency
+- use [dtp-vlan-hopping/README.md](dtp-vlan-hopping/README.md) if you specifically want Cisco switching behavior
+- use [gre-tunnel-exploit-lab/README.md](gre-tunnel-exploit-lab/README.md) if you want the more complex router-emulation setup
 
-## Expansion rule
+## Vagrant Boxes
 
-Do not create a new shared platform for every chapter.
+To minimise download size, labs are consolidated onto two base boxes:
 
-Keep:
+| Box | Used by |
+|-----|---------|
+| `bento/ubuntu-22.04` | cilium-up-and-running, gre-tunnel-exploit-lab, tcpdump-strace-troubleshooting-lab, dtp-vlan-hopping (all VMs), juice-shop |
+| `generic/rocky9` | openshift-k8s-attack-lab (CRC requires libvirt/dnf — cannot use Ubuntu) |
 
-- one shared CML Free instance
-- one shared `images/` directory
-- one shared set of `lab-core-*` links
+Run `vagrant box list` to see what is already cached locally. Once `bento/ubuntu-22.04` is downloaded for one lab it is reused by all others automatically.
 
-Add:
+## Repository Pattern
 
-- one new lab folder at a time
-- only the endpoint and config assets that chapter actually needs
+Each lab folder should carry its own operational README that answers:
+
+- what the lab teaches
+- what gets created
+- whether CML is required
+- the shortest working setup path
+- what success looks like
+
+The root README should only describe the collection and the platform split across labs.

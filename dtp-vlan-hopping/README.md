@@ -8,7 +8,7 @@ This project gives you a clean lab for learning DTP abuse:
 
 ## Quick path
 
-1. Start the endpoint VMs with this folder's [Vagrantfile](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/Vagrantfile).
+1. Start the endpoint VMs with this folder's [Vagrantfile](Vagrantfile).
 2. In CML Free, build `SW1`, `R1`, and three external connectors.
 3. Map those connectors to `lab-core-1` through `lab-core-3`.
 4. Paste the configs from `configs/`.
@@ -30,11 +30,11 @@ This project gives you a clean lab for learning DTP abuse:
 
 ## Files in this folder
 
-- [Vagrantfile](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/Vagrantfile): endpoint VMs
-- [LAB-BACKGROUND.md](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/LAB-BACKGROUND.md): educational background and purpose of the lab
-- [POST-VAGRANT-SETUP.md](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/POST-VAGRANT-SETUP.md): exact steps after `vagrant up`
-- [configs/sw1.txt](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/configs/sw1.txt): switch config
-- [configs/r1.txt](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/configs/r1.txt): router config
+- [Vagrantfile](Vagrantfile): endpoint VMs
+- [LAB-BACKGROUND.md](LAB-BACKGROUND.md): educational background and purpose of the lab
+- [POST-VAGRANT-SETUP.md](POST-VAGRANT-SETUP.md): exact steps after `vagrant up`
+- [configs/sw1.txt](configs/sw1.txt): switch config
+- [configs/r1.txt](configs/r1.txt): router config
 
 ## Lab networks
 
@@ -59,7 +59,7 @@ Each VM also keeps its default NAT adapter for provisioning.
 1. Start the endpoint VMs:
 
 ```bash
-cd /mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware
+cd /mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping
 vagrant up --provider=vmware_desktop
 ```
 
@@ -78,8 +78,8 @@ vagrant up --provider=vmware_desktop
 
 4. Paste the included configs into the Cisco devices:
 
-- [configs/sw1.txt](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/configs/sw1.txt)
-- [configs/r1.txt](/mnt/c/Users/user/Desktop/learn-labs/dtp-vlan-hopping-vmware/configs/r1.txt)
+- [configs/sw1.txt](configs/sw1.txt)
+- [configs/r1.txt](configs/r1.txt)
 
 5. Verify normal traffic first:
 

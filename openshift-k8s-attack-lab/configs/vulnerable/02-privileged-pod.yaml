@@ -1,0 +1,50 @@
+# VULN: Privileged container with hostPID and hostNetwork.
+# Escape to node: nsenter --target 1 --mount --uts --ipc --net --pid -- bash
+# From inside this pod you own the node.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vuln-privileged-app
+  namespace: vuln-app
+  annotations:
+    note: "INTENTIONALLY VULNERABLE - lab use only"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vuln-privileged-app
+  template:
+    metadata:
+      labels:
+        app: vuln-privileged-app
+    spec:
+      serviceAccountName: vuln-app-sa
+      hostPID: true
+      hostNetwork: true
+      hostIPC: true
+      containers:
+        - name: app
+          image: alpine:3.18
+          command: ["sleep", "infinity"]
+          securityContext:
+            privileged: true
+            allowPrivilegeEscalation: true
+            runAsUser: 0
+            capabilities:
+              add:
+                - SYS_ADMIN
+                - SYS_PTRACE
+                - NET_ADMIN
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-creds
+                  namespace: prod-finance
+                  optional: true
+            - name: HARDCODED_KEY
+              value: "api_key_hardcoded_in_manifest_12345"
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"

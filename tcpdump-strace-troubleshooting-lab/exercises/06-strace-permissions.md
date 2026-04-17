@@ -1,64 +1,14 @@
-# Exercise 6: Artifact Puller Secret Access Failure
+# Exercise 06: artifact-puller fails before touching the network
 
-## Story
+`artifact-puller` exits "fatal: repository sync failed". The repository is healthy. The binary exits before any network traffic is generated.
 
-A deployment helper called `artifact-puller` is supposed to fetch release metadata from a protected internal repository. The job fails with a useless message:
+## Objective
 
-```text
-fatal: repository sync failed
-```
-
-The application owner insists the config is correct and the repository is healthy. You need to prove whether this is really a remote dependency problem or a local preflight failure.
-
-## Assignment
-
-- trace the helper from startup
-- identify the last relevant configuration and secret-access syscalls before failure
-- determine whether the breakage is pathing, permissions, or file contents
-- explain why the program never gets far enough for repository health to matter
-- restore access with a sensible local fix and verify success
-
-## Initial access
-
-On `opsbox`:
-
-```bash
-/opt/trouble-lab/bin/artifact-puller
-strace -f -s 256 -o /tmp/artifact-puller.strace /opt/trouble-lab/bin/artifact-puller
-```
-
-Useful follow-up:
-
-```bash
-grep -n 'artifact-puller.conf\|repo-token.txt\|EACCES\|ENOENT' /tmp/artifact-puller.strace
-cat /opt/trouble-lab/exercises/06-auth/artifact-puller.conf
-ls -l /opt/trouble-lab/exercises/06-auth
-```
-
-## Deliverable standard
-
-- Which config file is successfully read before the failure?
-- Which secret path is attempted next?
-- Which syscall and errno prove the real failure mode?
-- Why is blaming the repository incorrect here?
-- What is the minimum fix that restores the helper without making the secret broadly readable?
-
-## Scope
-
-The scenario files live in:
-
-```text
-/opt/trouble-lab/exercises/06-auth/
-```
-
-After correcting the local issue, rerun:
-
-```bash
-/opt/trouble-lab/bin/artifact-puller
-```
+Prove whether the failure is a local preflight condition or a remote dependency. Use syscall tracing to identify the last successful file access and the first failing one, and determine from the errno whether the problem is a wrong path, a missing file, or a permission denial. Do not assume the binary reads only one file before failing — trace the full sequence. Fix the access condition with the smallest change that doesn't leave sensitive material broadly readable, and verify the binary succeeds.
 
 ## Success criteria
 
-- a trace file is written by `strace`
-- you can point to the exact failing syscall and explain its operational impact
-- the helper succeeds after a sensible fix
+- Name every file the binary opens before the failure, in order, and state which open succeeds and which fails
+- State the exact syscall, file path, and errno at the point of failure
+- Explain the permission model on the failing file: owner, mode, and which user the process runs as
+- Confirm `artifact-puller` succeeds after the fix without making the protected file world-readable

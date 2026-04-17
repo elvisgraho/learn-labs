@@ -1,0 +1,28 @@
+# VULN: Internal etcd service exposed via NodePort.
+# Normally etcd is only accessible from the master node. This makes it reachable
+# from any worker node and the attacker VM on the lab network.
+# Attack from attacker VM:
+#   etcdctl --endpoints=https://192.168.100.10:32379 \
+#     --cacert=/vagrant/pki/etcd-ca.crt \    # steal certs first
+#     get /registry/secrets --prefix --keys-only
+#
+# NOTE: etcd uses mutual TLS. You still need the client cert.
+# Steal from master: /etc/kubernetes/pki/etcd/
+apiVersion: v1
+kind: Service
+metadata:
+  name: etcd-exposed
+  namespace: kube-system
+  annotations:
+    note: "INTENTIONALLY VULNERABLE - lab use only"
+spec:
+  selector:
+    component: etcd
+    tier: control-plane
+  type: NodePort
+  ports:
+    - name: etcd-client
+      port: 2379
+      targetPort: 2379
+      nodePort: 32379
+      protocol: TCP

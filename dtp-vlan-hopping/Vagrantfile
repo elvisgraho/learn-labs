@@ -27,7 +27,7 @@ LAB_NETWORKS = {
 # This lab creates only endpoint VMs. Cisco nodes live in the shared CML platform.
 LAB_MACHINES = {
   "attacker" => {
-    box: "kalilinux/rolling",
+    box: "bento/ubuntu-22.04",
     hostname: "dtp-attacker",
     provision: <<-'SHELL'
       set -eux
@@ -88,12 +88,12 @@ def configure_lab_network(machine, name)
       netmask: network[:netmask],
       gateway: network[:gateway],
       virtualbox__intnet: network[:network_name],
-      vmware__net_if_name: network[:network_name]
+      vmware_desktop__vmnet_name: network[:network_name]
   else
     machine.vm.network "private_network",
       auto_config: false,
       virtualbox__intnet: network[:network_name],
-      vmware__net_if_name: network[:network_name]
+      vmware_desktop__vmnet_name: network[:network_name]
   end
 end
 

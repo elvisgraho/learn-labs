@@ -1,0 +1,17 @@
+# VULN: Developer accidentally granted cluster-admin to the application service account.
+# Common in orgs that grant broad perms "temporarily" and forget to remove them.
+# Attack: steal the SA token from any vuln-app pod → use it to enumerate / escalate.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vuln-app-cluster-admin
+  annotations:
+    note: "INTENTIONALLY VULNERABLE - lab use only"
+subjects:
+  - kind: ServiceAccount
+    name: vuln-app-sa
+    namespace: vuln-app
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io

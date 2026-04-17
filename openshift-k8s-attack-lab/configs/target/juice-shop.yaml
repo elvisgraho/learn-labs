@@ -1,0 +1,49 @@
+# OWASP Juice Shop — second exposed NodePort app (30081)
+# More modern attack surface than DVWA: JWT abuse, GraphQL injection, broken access control
+# Access from Kali: http://192.168.56.10:30081
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: juice-shop
+  namespace: target-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: juice-shop
+  template:
+    metadata:
+      labels:
+        app: juice-shop
+    spec:
+      serviceAccountName: target-app-sa
+      containers:
+        - name: juice-shop
+          image: bkimminich/juice-shop:latest
+          env:
+            - name: NODE_ENV
+              value: "unsafe"       # disables some security controls
+            - name: KEYCLOAK_URL
+              value: "http://keycloak.prod-auth.svc.cluster.local:8080"
+          ports:
+            - containerPort: 3000
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: juice-shop
+  namespace: target-app
+spec:
+  selector:
+    app: juice-shop
+  type: NodePort               # exposed — reachable from Kali
+  ports:
+    - port: 3000
+      targetPort: 3000
+      nodePort: 30081

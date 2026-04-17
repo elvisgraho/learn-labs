@@ -1,0 +1,40 @@
+# VULN: Writable hostPath mount to root filesystem.
+# From inside: chroot /host bash
+# Then: read /etc/shadow, install backdoor in /etc/cron.d, steal kubelet certs.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hostpath-escape
+  namespace: vuln-app
+  annotations:
+    note: "INTENTIONALLY VULNERABLE - lab use only"
+spec:
+  serviceAccountName: vuln-app-sa
+  containers:
+    - name: escape
+      image: alpine:3.18
+      command: ["sleep", "infinity"]
+      securityContext:
+        privileged: true
+        runAsUser: 0
+      volumeMounts:
+        - name: host-root
+          mountPath: /host
+        - name: docker-sock
+          mountPath: /var/run/docker.sock
+        - name: containerd-sock
+          mountPath: /run/containerd/containerd.sock
+  volumes:
+    - name: host-root
+      hostPath:
+        path: /
+        type: Directory
+    - name: docker-sock
+      hostPath:
+        path: /var/run/docker.sock
+        type: Socket
+    - name: containerd-sock
+      hostPath:
+        path: /run/containerd/containerd.sock
+        type: Socket
+  nodeName: okd-worker1

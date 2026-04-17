@@ -19,8 +19,11 @@ Usage:
   labctl reset preload
   labctl reset attach-token
   labctl reset attach-read
+  labctl reset dispatcher
   labctl reset ssh-tunnel
   labctl reset vpn
+  labctl reset openvpn
+  labctl reset ipsec
 EOF
 }
 
@@ -30,7 +33,7 @@ list_exercises() {
 02 crash    render-pipeline crashes on bad input
 03 mtls     partner-check fails because local mTLS key access is broken
 04 triage   busybox has suspicious timer-based beacon activity
-05 udp      telemetry-probe cannot reach its UDP collector
+05 udp      telemetry-probe is silently dropped by collector-side UDP policy
 06 auth     artifact-puller fails because local secret access is broken
 07 tunnel   busybox exposes a suspicious relay to the backend API
 08 dns      repo-health fails because the host resolver path drifted
@@ -40,7 +43,11 @@ list_exercises() {
 12 attach-token  busybox uploader leaks bearer auth through child exec arguments
 13 attach-read   busybox backup agent rereads protected creds in a live loop
 14 ssh-tunnel   busybox SSH local forward points at the wrong remote admin port
-15 vpn          opsbox WireGuard peer endpoint drift breaks the maintenance VPN
+15 vpn          opsbox WireGuard peer identity drift breaks the maintenance VPN
+16 linger       busybox keeps a user-level systemd service alive with linger
+17 dispatcher   busybox fires a suspicious helper from a NetworkManager dispatcher hook
+18 openvpn      opsbox OpenVPN control channel is up but a stale local route manifest misroutes the enclave path
+19 ipsec        opsbox IKEv2 comes up but a stale local selector fragment keeps the target subnet outside the tunnel
 EOF
 }
 
@@ -178,6 +185,8 @@ reset_attach_token() {
     exit 1
   fi
   sudo install -m 0755 /vagrant/files/mirror-uploader.sh /usr/local/sbin/mirror-uploader
+  sudo install -m 0755 /vagrant/files/mirror-submit /usr/local/libexec/mirror-submit
+  sudo install -m 0644 /vagrant/files/mirror-uploader.env /etc/default/mirror-uploader
   sudo install -m 0600 /vagrant/files/mirror-api.token "${LAB_ROOT}/busybox/secrets/mirror-api.token"
   sudo chown root:root "${LAB_ROOT}/busybox/secrets/mirror-api.token"
   cat <<'EOF' | sudo tee /etc/systemd/system/mirror-uploader.service >/dev/null
@@ -195,6 +204,19 @@ EOF
   sudo systemctl daemon-reload
   sudo systemctl restart mirror-uploader.service
   echo "reset attach-token scenario"
+}
+
+reset_dispatcher() {
+  if [[ ! -d "${LAB_ROOT}/exercises/17-dispatcher" ]]; then
+    echo "dispatcher scenario is not staged on this host"
+    exit 1
+  fi
+  install -m 0644 /vagrant/files/route-cache.env "${LAB_ROOT}/exercises/17-dispatcher/route-cache.env"
+  sudo install -m 0755 /vagrant/files/route-cache-sync /usr/local/libexec/route-cache-sync
+  sudo install -m 0755 /vagrant/files/nm-91-route-cache.sh /etc/NetworkManager/dispatcher.d/91-route-cache
+  sudo nmcli connection down lab-net || true
+  sudo nmcli connection up lab-net || true
+  echo "reset dispatcher scenario"
 }
 
 reset_attach_read() {
@@ -227,6 +249,7 @@ reset_ssh_tunnel() {
     exit 1
   fi
   sudo install -m 0600 /vagrant/files/tunnel_id_ed25519 "${LAB_ROOT}/busybox/ssh/tunnel_id_ed25519"
+  sudo install -m 0644 /vagrant/files/backend-admin-tunnel.conf "${LAB_ROOT}/busybox/ssh/backend-admin-tunnel.conf"
   cat <<'EOF' | sudo tee /etc/systemd/system/backend-admin-tunnel.service >/dev/null
 [Unit]
 Description=Backend Admin SSH Tunnel
@@ -257,6 +280,13 @@ reset_vpn() {
     echo "vpn scenario is not staged on this host"
     exit 1
   fi
+  cat <<EOF | sudo tee "${LAB_ROOT}/exercises/15-vpn/peer-reference.conf" >/dev/null
+[Peer]
+Name = backend-maintenance
+PublicKey = $(cat /vagrant/.lab-generated/vpn/backend.pub)
+Endpoint = 192.168.56.20:51820
+AllowedIPs = 10.200.0.0/24
+EOF
   sudo install -d -m 0700 /etc/wireguard
   cat <<EOF | sudo tee /etc/wireguard/wg0.conf >/dev/null
 [Interface]
@@ -264,14 +294,58 @@ Address = 10.200.0.2/24
 PrivateKey = $(cat /vagrant/.lab-generated/vpn/opsbox.key)
 
 [Peer]
-PublicKey = $(cat /vagrant/.lab-generated/vpn/backend.pub)
+PublicKey = $(cat /vagrant/.lab-generated/vpn/opsbox.pub)
 AllowedIPs = 10.200.0.0/24
-Endpoint = 192.168.56.30:51820
+Endpoint = 192.168.56.20:51820
 PersistentKeepalive = 15
 EOF
   sudo chmod 600 /etc/wireguard/wg0.conf
   sudo systemctl restart wg-quick@wg0
   echo "reset vpn scenario"
+}
+
+reset_openvpn() {
+  if [[ ! -d "${LAB_ROOT}/exercises/18-openvpn" ]]; then
+    echo "openvpn scenario is not staged on this host"
+    exit 1
+  fi
+  install -m 0644 /vagrant/files/partner-admin.routes "${LAB_ROOT}/exercises/18-openvpn/partner-admin.routes"
+  install -m 0644 /vagrant/files/partner-admin-routes.reference "${LAB_ROOT}/exercises/18-openvpn/partner-admin-routes.reference"
+  sudo install -m 0755 /vagrant/files/partner-admin-route-apply /usr/local/libexec/partner-admin-route-apply
+  cat <<'EOF' | sudo tee /etc/openvpn/client/partner-admin.conf >/dev/null
+dev tun0
+proto udp
+remote 192.168.56.20 1194
+ifconfig 10.88.14.2 10.88.14.1
+secret /etc/openvpn/client/partner-admin.key
+nobind
+script-security 2
+route-noexec
+up /usr/local/libexec/partner-admin-route-apply
+persist-key
+persist-tun
+verb 3
+EOF
+  sudo systemctl restart openvpn-client@partner-admin
+  echo "reset openvpn scenario"
+}
+
+reset_ipsec() {
+  if [[ ! -d "${LAB_ROOT}/exercises/19-ipsec" ]]; then
+    echo "ipsec scenario is not staged on this host"
+    exit 1
+  fi
+  install -m 0644 /vagrant/files/lab-ipsec-traffic.reference "${LAB_ROOT}/exercises/19-ipsec/lab-ipsec-traffic.reference"
+  sudo install -d -m 0700 /etc/ipsec.d
+  sudo install -m 0644 /vagrant/files/lab-ipsec-traffic.conf /etc/ipsec.d/lab-ipsec-traffic.conf
+  cat <<'EOF' | sudo tee /etc/ipsec.conf >/dev/null
+config setup
+  uniqueids=no
+
+include /etc/ipsec.d/*.conf
+EOF
+  sudo systemctl restart strongswan-starter
+  echo "reset ipsec scenario"
 }
 
 command="${1:-}"
@@ -318,11 +392,20 @@ case "$command" in
       attach-read)
         reset_attach_read
         ;;
+      dispatcher)
+        reset_dispatcher
+        ;;
       ssh-tunnel)
         reset_ssh_tunnel
         ;;
       vpn)
         reset_vpn
+        ;;
+      openvpn)
+        reset_openvpn
+        ;;
+      ipsec)
+        reset_ipsec
         ;;
       *)
         usage

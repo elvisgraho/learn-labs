@@ -1,54 +1,14 @@
-# Exercise 2: Render Pipeline `strace` Triage
+# Exercise 02: render-pipeline crash triage
 
-## Story
+`render-pipeline` crashes when fed a specific job file. The application team says the output is useless: the process dies before printing anything meaningful. The same binary processes other jobs without issue. No source is available on the host.
 
-A short-lived rendering binary crashes when a specific job file is processed. The application team says they "cannot reproduce anything useful" because the process dies too fast and the last console output is incomplete.
+## Objective
 
-You need to reconstruct the crash path from syscall evidence and explain what class of input defect triggered it.
-
-## Assignment
-
-- trace the process from startup without losing the failure
-- identify the last meaningful file and output activity before termination
-- determine whether the process exits cleanly, aborts, or dies on a signal
-- compare failing and non-failing inputs to isolate the triggering condition
-- explain what application-side validation is missing
-
-## Initial access
-
-On `opsbox`:
-
-```bash
-strace -f -s 256 -o /tmp/render-pipeline.strace \
-  /opt/trouble-lab/bin/render-pipeline /opt/trouble-lab/exercises/02-crash/jobs/bad-job.txt
-```
-
-## Suggested workflow
-
-Keep the trace on disk so you can inspect it after the process dies:
-
-```bash
-tail -n 40 /tmp/render-pipeline.strace
-grep -n 'SIGSEGV\|SIGABRT\|read(\|write(' /tmp/render-pipeline.strace
-```
-
-Run the good input only after you understand the failing one:
-
-```bash
-/opt/trouble-lab/bin/render-pipeline /opt/trouble-lab/exercises/02-crash/jobs/good-job.txt
-```
-
-## Deliverable standard
-
-You should be able to answer all of these:
-
-- Which file is read immediately before the crash path becomes visible?
-- What was the program able to parse successfully, and what field is absent or invalid?
-- Which terminating signal appears in the trace?
-- Why is `strace` sufficient here, and what would justify escalating to `gdb`?
+Reconstruct the crash path entirely from syscall evidence. Trace the process from startup through the fatal signal without attaching a debugger. Determine which input field is missing or malformed relative to a known-good job, and identify the exact system call and signal that terminates the process. Decide from the trace alone whether this warrants escalation to gdb or whether strace evidence is sufficient to diagnose the root cause and characterize the missing input validation.
 
 ## Success criteria
 
-- a trace file is written by `strace`
-- you can identify the terminating signal and the final useful syscall sequence
-- you can explain how the bad job file differs from the good one and why that produces a crash instead of a handled error
+- Name the terminating signal and the last user-visible syscall sequence in the trace preceding it
+- Identify which job field is absent in the failing input and present in the working one
+- Explain specifically why the absent field causes a crash rather than a handled error, given what the trace shows
+- Give a verdict on whether gdb would add material information beyond what the strace trace already proves

@@ -1,61 +1,14 @@
-# Exercise 13: Attach To A Running Backup Agent And Capture Secret Reads
+# Exercise 13: extract credentials from a running backup agent
 
-## Story
+A root-owned backup agent on `busybox` holds a refresh loop that periodically reads a credential file. The file is `root:root 0600`. You have a shell as `vagrant`. Direct file access is blocked.
 
-On `busybox`, a root-owned backup agent periodically refreshes object-store credentials from a protected local file and then continues its sync loop. The file is not readable to ordinary users, but a red-team operator wants to know whether live syscall tracing can still expose the material when the process rereads it.
+## Objective
 
-Your job is to attach to the running agent, catch the next credential refresh, and extract the sensitive data from the agent's own file reads.
-
-## Assignment
-
-- identify the long-lived process that performs the credential refresh loop
-- attach `strace` to the running process rather than restarting it
-- capture the next `openat` and `read` sequence against the protected credential file
-- recover the useful fields from the live file read
-- explain why protected file permissions alone do not stop this class of observation
-
-## Initial access
-
-On `busybox`:
-
-```bash
-systemctl status backup-agent.service
-pgrep -af backup-agent
-sudo strace -s 256 -e openat,read -p <running-pid>
-```
-
-Useful follow-up:
-
-```bash
-systemctl cat backup-agent.service
-cat /opt/trouble-lab/exercises/13-attach-read/ops-note.txt
-ls -ld /opt/trouble-lab/busybox/secrets
-ls -l /opt/trouble-lab/busybox/secrets
-```
-
-## Deliverable standard
-
-- Which protected file does the running process reread?
-- What sensitive fields become visible in the trace?
-- How can you tell the data came from the process's own `read()` calls rather than from a command-line argument?
-- Why is this a realistic technique for post-exploitation collection or lateral-movement prep?
-- What host hardening or policy would reduce this exposure?
-
-## Scope
-
-Relevant files and runtime evidence:
-
-```text
-/etc/systemd/system/backup-agent.service
-/opt/trouble-lab/bin/backup-agent
-/opt/trouble-lab/exercises/13-attach-read/ops-note.txt
-/opt/trouble-lab/busybox/secrets/
-```
-
-You do not need to restart the service. Wait for the next refresh interval and capture the live read activity.
+Without restarting the agent and without reading the file directly, recover the credential material by attaching to the running process and observing its next read cycle. Determine how frequently the agent rereads credentials and which specific fields it accesses. The goal is not just to recover data — it is to understand what class of host access level is required to perform this observation, and whether that level is realistic for a post-exploitation scenario on a shared Linux host. Explain the gap between file ACL protection and process-level observability, and name what OS or kernel-level control would actually prevent this.
 
 ## Success criteria
 
-- you can attach to the live process and catch the next secret refresh
-- you can recover useful credential material from the trace
-- you can explain why attaching to a privileged running process can bypass the practical protection of file permissions
+- State how frequently the agent rereads the credential file and which syscalls are visible in the attach trace
+- Recover the specific credential fields (key names and values) from the trace's read output
+- Explain exactly what privilege level is required to attach `strace` to a root-owned process and why that matters for the threat model
+- Name one Linux security control (not just file permissions) that would prevent syscall observation of a privileged process
