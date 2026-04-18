@@ -1,4 +1,0 @@
-Change ticket excerpt:
-
-Temporary link-event automation was added during VPN churn so route-state snapshots would be captured when the maintenance network bounced.
-If it is still wired into NetworkManager after the cutover, confirm whether the hook is expected to run on every reconnect or whether it outlived the change window.

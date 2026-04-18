@@ -1,5 +1,0 @@
-Operations note:
-
-The mirror uploader was wrapped in a long-lived shell loop so the service could retry without systemd flapping.
-No restart is planned during the current maintenance window.
-If you need to inspect how it authenticates, do it against the running process rather than bouncing the job.

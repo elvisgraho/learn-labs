@@ -1,5 +1,0 @@
-Ticket 4821
-
-Busybox was repurposed several times for "temporary" automation.
-No one is sure whether syscache-refresh is part of asset inventory or a leftover from an internal assessment.
-Please verify before disabling anything during business hours.

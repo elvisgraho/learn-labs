@@ -1,3 +1,0 @@
-template=monthly-summary
-user=alice
-output=/tmp/monthly-summary.pdf

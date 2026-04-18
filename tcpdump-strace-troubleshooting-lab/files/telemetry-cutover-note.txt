@@ -1,5 +1,0 @@
-Telemetry cutover note:
-
-The collector still listens on UDP/5514.
-During the relay cleanup, the intake ACL was narrowed so the healthcheck probe is only accepted from its pinned client port on `opsbox`.
-If the probe reaches `5514` but still sees silence, verify the local source port before blaming the collector.

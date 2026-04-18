@@ -1,0 +1,97 @@
+# ── Lab-wide tuning ──────────────────────────────────────────────────────────
+#
+# bot_speed  – how aggressively bots act
+#   "easy"   → bots sleep 3× longer, 3-min grace period before attacking
+#   "normal" → default cadence, 2-min grace
+#   "hard"   → minimal pauses, 30-sec grace (hard to keep king.txt for long)
+#
+# enabled_bots – comment out any bot you want to disable
+#
+# scoring_port – web dashboard reachable at http://localhost:<port>
+#
+LAB_CONFIG = {
+  bot_speed:    "normal",
+  enabled_bots: %w[ghost daemon watcher chaos sentry lurker],
+  scoring_port: 8080,
+}.freeze
+
+SPEED_MAP = {
+  "easy"   => { mult: 3, grace: 180 },
+  "normal" => { mult: 1, grace: 120 },
+  "hard"   => { mult: 0, grace: 30  },
+}.freeze
+
+profile    = SPEED_MAP.fetch(LAB_CONFIG[:bot_speed], SPEED_MAP["normal"])
+sleep_mult = profile[:mult].to_s
+grace      = profile[:grace].to_s
+bots_csv   = LAB_CONFIG[:enabled_bots].join(",")
+score_port = LAB_CONFIG[:scoring_port].to_s
+
+Vagrant.configure("2") do |config|
+  config.vm.box              = "bento/ubuntu-22.04"
+  config.vm.box_check_update = false
+  config.vm.boot_timeout     = 600
+
+  config.vm.define "hill" do |hill|
+    hill.vm.hostname = "koth-hill"
+
+    hill.vm.network "forwarded_port", guest: 22,         host: 2222,        host_ip: "127.0.0.1", id: "ssh"
+    hill.vm.network "forwarded_port", guest: 8080,       host: score_port.to_i, host_ip: "127.0.0.1"
+    hill.vm.network "private_network", ip: "192.168.57.10",
+      virtualbox__intnet:         "koth-net",
+      vmware_desktop__vmnet_name: "koth-net"
+
+    hill.vm.synced_folder ".", "/vagrant", disabled: true
+
+    hill.vm.provider "vmware_desktop" do |v|
+      v.gui                = false
+      v.vmx["displayName"] = "koth-hill"
+      v.vmx["memsize"]     = "2048"
+      v.vmx["numvcpus"]    = "2"
+    end
+
+    hill.vm.provider "virtualbox" do |v|
+      v.name   = "koth-hill"
+      v.memory = 2048
+      v.cpus   = 2
+    end
+
+    # Upload bot scripts before any shell provisioners run
+    hill.vm.provision "file", source: "provision/bots", destination: "/tmp/koth_bots"
+
+    # Run each part in order; pass LAB_CONFIG values as env vars where needed
+    hill.vm.provision "shell", path: "provision/parts/00-packages.sh"
+    hill.vm.provision "shell", path: "provision/parts/01-users.sh"
+    hill.vm.provision "shell", path: "provision/parts/02-privesc.sh"
+
+    hill.vm.provision "shell", path: "provision/parts/03-scoring.sh",
+      env: { "SCORING_PORT" => score_port }
+
+    hill.vm.provision "shell", path: "provision/parts/04-bots.sh",
+      env: {
+        "SLEEP_MULT"   => sleep_mult,
+        "GRACE_PERIOD" => grace,
+        "ENABLED_BOTS" => bots_csv,
+      }
+
+    hill.vm.provision "shell", path: "provision/parts/05-motd.sh"
+    hill.vm.provision "shell", path: "provision/parts/06-hints.sh"
+  end
+
+  config.vm.post_up_message = <<~MSG
+    ============================================================
+     KING OF THE HILL — Lab Ready
+
+     SSH into the hill:
+       ssh player@localhost -p 2222    (password: letmein)
+
+     Scoreboard:
+       http://localhost:#{score_port}
+
+     Speed profile : #{LAB_CONFIG[:bot_speed]}
+     Active bots   : #{LAB_CONFIG[:enabled_bots].join(", ")}
+
+     Read /home/player/README.txt for starting hints.
+    ============================================================
+  MSG
+end

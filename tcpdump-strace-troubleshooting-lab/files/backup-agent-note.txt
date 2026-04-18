@@ -1,5 +1,0 @@
-Operations note:
-
-The backup agent rereads its object-store credentials on a fixed interval so rotated keys are picked up without restarting the service.
-The credential file is intentionally root-readable only.
-If you are assessing data exposure, focus on what the running process does at refresh time rather than on static file permissions alone.

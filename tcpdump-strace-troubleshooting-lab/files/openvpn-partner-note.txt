@@ -1,4 +1,0 @@
-Partner admin note:
-
-The `partner-admin` tunnel should bring up `tun0` and reach the enclave host at `10.88.14.25:9443`.
-The control channel being healthy is not enough by itself; validate that the protected host is actually routed across the tunnel before changing the service behind it.

@@ -1,2 +1,0 @@
-user=alice
-output=/tmp/monthly-summary.pdf

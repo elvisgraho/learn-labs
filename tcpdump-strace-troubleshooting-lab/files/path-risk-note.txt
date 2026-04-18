@@ -1,5 +1,0 @@
-Maintenance note:
-
-During the tooling migration, the snapshot job was pointed at `/opt/ops-tools` first so older wrapper binaries could stay in service.
-The job still works, so no one has cleaned up the path order yet.
-If the execution path now resolves a nonstandard helper ahead of the system binary, treat that as a privilege-escalation risk, not just cosmetic debt.

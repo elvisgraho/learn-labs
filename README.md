@@ -20,6 +20,11 @@ Use this rule of thumb:
 
 ### Self-Contained Labs
 
+- [koth-linux-lab/README.md](koth-linux-lab/README.md)
+  King of the Hill Linux terminal tactics lab. Six autonomous bots fight you for `/root/king.txt`.
+  Covers session enumeration, privesc (sudo/SUID/cron), persistence, `chattr`, `inotifywait`, tmux hijacking, and `/proc` deep-dives.
+  Live scoring dashboard. Tunable difficulty via `Vagrantfile`. Does not require CML.
+
 - [juice-shop/Vagrantfile](juice-shop/Vagrantfile)
   OWASP Juice Shop running in Docker inside a single VM.
   Target for local scanner testing (ZAP, Nuclei, Burp, custom tools).
@@ -72,7 +77,7 @@ To minimise download size, labs are consolidated onto two base boxes:
 
 | Box | Used by |
 |-----|---------|
-| `bento/ubuntu-22.04` | cilium-up-and-running, gre-tunnel-exploit-lab, tcpdump-strace-troubleshooting-lab, dtp-vlan-hopping (all VMs), juice-shop |
+| `bento/ubuntu-22.04` | cilium-up-and-running, gre-tunnel-exploit-lab, koth-linux-lab, tcpdump-strace-troubleshooting-lab, dtp-vlan-hopping (all VMs), juice-shop |
 | `generic/rocky9` | openshift-k8s-attack-lab (CRC requires libvirt/dnf — cannot use Ubuntu) |
 
 Run `vagrant box list` to see what is already cached locally. Once `bento/ubuntu-22.04` is downloaded for one lab it is reused by all others automatically.

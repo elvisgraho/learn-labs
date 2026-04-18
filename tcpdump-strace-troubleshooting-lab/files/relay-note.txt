@@ -1,5 +1,0 @@
-Change note 9931
-
-Temporary bridge added during a monitoring cutover so older tooling could still hit the inventory API.
-No closure record was attached, and ownership is unclear.
-If this is still reachable from segments that do not need it, treat it as a security concern.

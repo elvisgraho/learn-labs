@@ -1,4 +1,0 @@
-Resolver handoff note:
-
-After the maintenance cutover, internal names should resolve through the repository-side resolver on 192.168.56.20.
-The repository health probe still targets repo.internal:8443, so if the app does not even reach TCP, check the resolver path first.

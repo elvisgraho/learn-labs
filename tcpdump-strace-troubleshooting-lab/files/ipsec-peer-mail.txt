@@ -1,4 +1,0 @@
-Peer mail excerpt:
-
-The assessment segment behind the gateway is `10.77.9.0/24`, with the status endpoint on `10.77.9.12:8080`.
-The backend side is willing to narrow selectors inside the broader delegated assessment range, so confirm the traffic selectors before rotating credentials or crypto.

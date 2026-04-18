@@ -1,3 +1,0 @@
-conn lab-ipsec
-  leftsubnet=192.168.56.10/32
-  rightsubnet=10.77.9.0/24
