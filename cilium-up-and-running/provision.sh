@@ -6,12 +6,13 @@ HUBBLE_VERSION="v1.16.4"
 KIND_VERSION="v0.27.0"
 HELM_VERSION="v3.17.3"
 KUBECTL_VERSION="v1.33.0"
+YQ_VERSION="v4.44.3"
 
 export DEBIAN_FRONTEND=noninteractive
 
 echo "==> System update"
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates apt-transport-https gnupg lsb-release git jq yq
+apt-get install -y -qq curl ca-certificates apt-transport-https gnupg lsb-release git jq mkcert net-tools
 
 # --- Docker ---
 echo "==> Docker"
@@ -29,6 +30,12 @@ if ! command -v docker &>/dev/null; then
 fi
 usermod -aG docker vagrant
 systemctl enable --now docker
+
+# --- yq ---
+echo "==> yq ${YQ_VERSION}"
+curl -fsSLo /usr/local/bin/yq \
+  "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
+chmod +x /usr/local/bin/yq
 
 # --- kubectl ---
 echo "==> kubectl ${KUBECTL_VERSION}"
@@ -75,3 +82,4 @@ kind    --version
 helm    version --short
 cilium  version --client
 hubble  version
+yq      --version

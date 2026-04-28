@@ -10,6 +10,9 @@ for bin in docker kind kubectl helm cilium hubble; do
 done
 echo "[OK] All prerequisites found."
 
+# apply gateway api
+kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+
 # --- Cluster ---
 if kind get clusters 2>/dev/null | grep -q '^kind$'; then
   echo "[SKIP] kind cluster 'kind' already exists."
@@ -43,5 +46,7 @@ echo "=== Cluster ready ==="
 kubectl get nodes
 echo ""
 echo "Run: cilium status"
-echo "Run: cilium hubble port-forward &  → hubble observe --follow"
-echo "Run: cilium hubble ui &            → http://localhost:12000"
+echo "Run: kubectl port-forward -n kube-system svc/hubble-ui 12000:80 --address 0.0.0.0 &"
+echo "     cilium hubble port-forward &"
+echo "     → Hubble UI with live flows at http://localhost:12000 from host browser"
+echo "Run: hubble observe --follow        → CLI flow stream (requires hubble port-forward)"

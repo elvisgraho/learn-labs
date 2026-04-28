@@ -7,12 +7,21 @@ Vagrant.configure("2") do |config|
     v.gui                           = false
     v.vmx["displayName"]            = "juice-shop"
     v.vmx["numvcpus"]               = "2"
-    v.vmx["memsize"]                = "2048"
+    v.vmx["memsize"]                = "4096"
     v.vmx["ulm.disableMitigations"] = "TRUE"
   end
 
   # Juice Shop on host at http://localhost:3000
   config.vm.network "forwarded_port", guest: 3000, host: 3000, host_ip: "127.0.0.1"
+
+  # OWASP VulnerableApp on host at http://localhost:9090/VulnerableApp
+  config.vm.network "forwarded_port", guest: 9090, host: 9090, host_ip: "127.0.0.1"
+
+  # WebGoat on host at http://localhost:8080/WebGoat
+  config.vm.network "forwarded_port", guest: 8080, host: 8080, host_ip: "127.0.0.1"
+
+  # WebWolf companion service for WebGoat at http://localhost:9091/WebWolf
+  config.vm.network "forwarded_port", guest: 9091, host: 9091, host_ip: "127.0.0.1"
 
   # Private network so scanners running in other VMs can reach it directly
   config.vm.network "private_network", ip: "192.168.56.200"
@@ -21,12 +30,29 @@ Vagrant.configure("2") do |config|
 
   config.vm.post_up_message = <<~MSG
     ============================================================
-    Juice Shop running.
+    Vulnerable web apps running.
 
-      http://localhost:3000          (from Windows host)
-      http://192.168.56.200:3000     (from other lab VMs)
+      Juice Shop:
+        http://localhost:3000
+        http://192.168.56.200:3000
 
-    vagrant ssh  →  docker logs juice-shop -f
+      OWASP VulnerableApp:
+        http://localhost:9090/VulnerableApp
+        http://192.168.56.200:9090/VulnerableApp
+
+      WebGoat:
+        http://localhost:8080/WebGoat
+        http://192.168.56.200:8080/WebGoat
+
+      WebWolf:
+        http://localhost:9091/WebWolf
+        http://192.168.56.200:9091/WebWolf
+
+    Logs:
+      vagrant ssh
+      docker logs juice-shop -f
+      docker logs owasp-vulnerableapp -f
+      docker logs webgoat -f
     ============================================================
   MSG
 end

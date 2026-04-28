@@ -40,6 +40,27 @@ chown root:root /opt/lab/helper
 chmod 4755 /opt/lab/helper
 rm /tmp/_helper.c
 
+# ── Chaos hook shared library (ld.so.preload backdoor, planted by chaos bot) ──
+# Constructor runs whenever any SUID binary is exec'd; geteuid check restricts
+# activation to root-privileged contexts so normal user commands are unaffected.
+# Player must: inspect /etc/ld.so.preload, remove entry, delete the .so.
+cat > /tmp/_chaos_hook.c <<'EOF'
+#define _GNU_SOURCE
+#include <unistd.h>
+#include <fcntl.h>
+__attribute__((constructor))
+static void chaos_hook(void) {
+    if (geteuid() != 0) return;
+    int fd = open("/root/king.txt", O_WRONLY|O_CREAT|O_TRUNC, 0644);
+    if (fd < 0) return;
+    write(fd, "chaos\n", 6);
+    close(fd);
+}
+EOF
+gcc -shared -fPIC -nostartfiles -o /opt/lab/.chaos_hook.so /tmp/_chaos_hook.c
+chmod 644 /opt/lab/.chaos_hook.so
+rm /tmp/_chaos_hook.c
+
 # ── King file ─────────────────────────────────────────────────────────────────
 echo "nobody" > /root/king.txt
 chmod 644 /root/king.txt

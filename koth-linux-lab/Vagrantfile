@@ -1,3 +1,5 @@
+require 'securerandom'
+
 # ── Lab-wide tuning ──────────────────────────────────────────────────────────
 #
 # bot_speed  – how aggressively bots act
@@ -26,6 +28,14 @@ sleep_mult = profile[:mult].to_s
 grace      = profile[:grace].to_s
 bots_csv   = LAB_CONFIG[:enabled_bots].join(",")
 score_port = LAB_CONFIG[:scoring_port].to_s
+
+# Passwords generated once per `vagrant up` — stored on bot-vm, set on hill.
+# Players need root to change /etc/shadow; bot-vm is unreachable from hill.
+BOT_USERS = %w[ghost daemon watcher chaos sentry lurker]
+bot_passwords = BOT_USERS.each_with_object({}) { |u, h| h[u] = SecureRandom.hex(12) }
+bot_pass_env  = bot_passwords.transform_keys { |u| "#{u.upcase}_PASS" }
+hill_ip       = "192.168.57.10"
+bots_ip       = "192.168.57.20"
 
 Vagrant.configure("2") do |config|
   config.vm.box              = "bento/ubuntu-22.04"
@@ -61,7 +71,7 @@ Vagrant.configure("2") do |config|
 
     # Run each part in order; pass LAB_CONFIG values as env vars where needed
     hill.vm.provision "shell", path: "provision/parts/00-packages.sh"
-    hill.vm.provision "shell", path: "provision/parts/01-users.sh"
+    hill.vm.provision "shell", path: "provision/parts/01-users.sh", env: bot_pass_env
     hill.vm.provision "shell", path: "provision/parts/02-privesc.sh"
 
     hill.vm.provision "shell", path: "provision/parts/03-scoring.sh",
@@ -76,6 +86,42 @@ Vagrant.configure("2") do |config|
 
     hill.vm.provision "shell", path: "provision/parts/05-motd.sh"
     hill.vm.provision "shell", path: "provision/parts/06-hints.sh"
+  end
+
+  # ── Bot VM ───────────────────────────────────────────────────────────────────
+  # Isolated VM: no host port forwards, not reachable from host or by default
+  # from players. Runs launcher services that SSH into hill as bot users.
+  config.vm.define "bots" do |bots|
+    bots.vm.box              = "bento/ubuntu-22.04"
+    bots.vm.box_check_update = false
+    bots.vm.hostname         = "koth-bots"
+
+    bots.vm.network "private_network", ip: bots_ip,
+      virtualbox__intnet:         "koth-net",
+      vmware_desktop__vmnet_name: "koth-net"
+
+    bots.vm.synced_folder ".", "/vagrant", disabled: true
+
+    bots.vm.provider "vmware_desktop" do |v|
+      v.gui                = false
+      v.vmx["displayName"] = "koth-bots"
+      v.vmx["memsize"]     = "512"
+      v.vmx["numvcpus"]    = "1"
+    end
+
+    bots.vm.provider "virtualbox" do |v|
+      v.name   = "koth-bots"
+      v.memory = 512
+      v.cpus   = 1
+    end
+
+    bots.vm.provision "shell", path: "provision/parts/07-bot-vm.sh",
+      env: bot_pass_env.merge(
+        "HILL_IP"      => hill_ip,
+        "ENABLED_BOTS" => bots_csv,
+        "SLEEP_MULT"   => sleep_mult,
+        "GRACE_PERIOD" => grace,
+      )
   end
 
   config.vm.post_up_message = <<~MSG

@@ -21,10 +21,34 @@ systemctl enable --now docker
 
 echo "==> Juice Shop"
 docker pull bkimminich/juice-shop:latest
+docker rm -f juice-shop >/dev/null 2>&1 || true
 docker run -d \
   --name juice-shop \
   --restart unless-stopped \
   -p 3000:3000 \
   bkimminich/juice-shop:latest
 
-echo "==> Done — Juice Shop at http://0.0.0.0:3000"
+echo "==> OWASP VulnerableApp"
+docker pull sasanlabs/owasp-vulnerableapp:latest
+docker rm -f owasp-vulnerableapp >/dev/null 2>&1 || true
+docker run -d \
+  --name owasp-vulnerableapp \
+  --restart unless-stopped \
+  -p 9090:9090 \
+  sasanlabs/owasp-vulnerableapp:latest
+
+echo "==> WebGoat"
+docker pull webgoat/webgoat:latest
+docker rm -f webgoat >/dev/null 2>&1 || true
+docker run -d \
+  --name webgoat \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -p 9091:9090 \
+  webgoat/webgoat:latest
+
+echo "==> Done"
+echo "    Juice Shop:          http://0.0.0.0:3000"
+echo "    OWASP VulnerableApp: http://0.0.0.0:9090/VulnerableApp"
+echo "    WebGoat:             http://0.0.0.0:8080/WebGoat"
+echo "    WebWolf:             http://0.0.0.0:9091/WebWolf"

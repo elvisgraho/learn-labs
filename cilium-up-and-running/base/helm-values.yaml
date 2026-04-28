@@ -11,3 +11,15 @@ hubble:
     enabled: true
   ui:
     enabled: true
+
+# added config for chapter specific stuff
+kubeProxyReplacement: true
+l2announcements:
+  enabled: true
+devices:
+  - eth0
+gatewayAPI:
+  enabled: true
+
+loadBalancer:
+  acceleration: native

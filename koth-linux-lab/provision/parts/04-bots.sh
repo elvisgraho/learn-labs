@@ -74,34 +74,16 @@ chown chaos:chaos     /opt/bots/chaos.sh
 chown sentry:sentry   /opt/bots/sentry.sh
 chown lurker:lurker   /opt/bots/lurker.sh
 
-# ── Create systemd services for enabled bots ─────────────────────────────────
-IFS=',' read -ra BOTS <<< "$ENABLED_BOTS"
-for bot in "${BOTS[@]}"; do
-  [[ -f "/opt/bots/${bot}.sh" ]] || continue
+# ── SSH: bot users authenticate with passwords only, keys disabled ────────────
+# PubkeyAuthentication no means planting authorized_keys does nothing.
+# Passwords live on bot-vm (unreachable from hill) so players can't steal them.
+grep -q "Match User ghost" /etc/ssh/sshd_config || cat >> /etc/ssh/sshd_config <<'EOF'
 
-  cat > "/etc/systemd/system/bot-${bot}.service" <<SVCEOF
-[Unit]
-Description=KoTH Bot: ${bot}
-After=multi-user.target
+Match User ghost,daemon,watcher,chaos,sentry,lurker
+    PasswordAuthentication yes
+    PubkeyAuthentication no
+    AllowTcpForwarding no
+    X11Forwarding no
+EOF
 
-[Service]
-Type=simple
-User=${bot}
-ExecStart=/bin/bash /opt/bots/${bot}.sh
-Restart=always
-RestartSec=10
-StandardOutput=null
-StandardError=null
-
-[Install]
-WantedBy=multi-user.target
-SVCEOF
-done
-
-systemctl daemon-reload
-
-for bot in "${BOTS[@]}"; do
-  [[ -f "/opt/bots/${bot}.sh" ]] || continue
-  systemctl enable "bot-${bot}.service"
-  systemctl start  "bot-${bot}.service"
-done
+systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true

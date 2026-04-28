@@ -8,12 +8,12 @@ create_user() {
 }
 
 create_user player  "letmein"
-create_user ghost   "$(openssl rand -hex 16)"
-create_user daemon  "$(openssl rand -hex 16)"
-create_user watcher "$(openssl rand -hex 16)"
-create_user chaos   "$(openssl rand -hex 16)"
-create_user sentry  "$(openssl rand -hex 16)"
-create_user lurker  "$(openssl rand -hex 16)"
+create_user ghost   "${GHOST_PASS:-$(openssl rand -hex 16)}"
+create_user daemon  "${DAEMON_PASS:-$(openssl rand -hex 16)}"
+create_user watcher "${WATCHER_PASS:-$(openssl rand -hex 16)}"
+create_user chaos   "${CHAOS_PASS:-$(openssl rand -hex 16)}"
+create_user sentry  "${SENTRY_PASS:-$(openssl rand -hex 16)}"
+create_user lurker  "${LURKER_PASS:-$(openssl rand -hex 16)}"
 
 # ── Sudoers: player ──────────────────────────────────────────────────────────
 # Privesc path 1 — player can escalate via: sudo find . -exec /bin/bash \; -quit
