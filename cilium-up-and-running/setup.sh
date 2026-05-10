@@ -5,13 +5,10 @@ CILIUM_VERSION="1.18.4"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- Prereq checks ---
-for bin in docker kind kubectl helm cilium hubble; do
+for bin in docker kind kubectl helm cilium hubble wget; do
   command -v "$bin" >/dev/null 2>&1 || { echo "[MISSING] $bin not found. Install it first."; exit 1; }
 done
 echo "[OK] All prerequisites found."
-
-# apply gateway api
-kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
 
 # --- Cluster ---
 if kind get clusters 2>/dev/null | grep -q '^kind$'; then
@@ -23,13 +20,32 @@ fi
 
 kubectl cluster-info --context kind-kind
 
+# --- Gateway API CRDs ---
+GATEWAY_API_VERSION="v1.2.0"
+GATEWAY_API_MANIFEST="$SCRIPT_DIR/gateway-release.yaml"
+GATEWAY_API_TLSROUTE_MANIFEST="$SCRIPT_DIR/gateway-tlsroute.yaml"
+
+echo "[+] Applying Gateway API CRDs ${GATEWAY_API_VERSION}..."
+# wget -O "$GATEWAY_API_MANIFEST" \
+#   "https://github.com/kubernetes-sigs/gateway-api/releases/download/${GATEWAY_API_VERSION}/standard-install.yaml"
+kubectl apply -f "$GATEWAY_API_MANIFEST"
+
+echo "[+] Applying Gateway API experimental TLSRoute CRD ${GATEWAY_API_VERSION}..."
+# wget -O "$GATEWAY_API_TLSROUTE_MANIFEST" \
+#   "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/${GATEWAY_API_VERSION}/config/crd/experimental/gateway.networking.k8s.io_tlsroutes.yaml"
+kubectl apply -f "$GATEWAY_API_TLSROUTE_MANIFEST"
+
 # --- Helm repo ---
 helm repo add cilium https://helm.cilium.io/ >/dev/null
 helm repo update >/dev/null
 
 # --- Install Cilium ---
 if helm status cilium -n kube-system >/dev/null 2>&1; then
-  echo "[SKIP] Cilium already installed."
+  echo "[+] Cilium already installed; upgrading with current values..."
+  helm upgrade cilium cilium/cilium \
+    -n kube-system \
+    --version "$CILIUM_VERSION" \
+    --values "$SCRIPT_DIR/base/helm-values.yaml"
 else
   echo "[+] Installing Cilium v${CILIUM_VERSION}..."
   helm install cilium cilium/cilium \

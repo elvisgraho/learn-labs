@@ -19,8 +19,23 @@ apt-get install -y -qq docker-ce docker-ce-cli containerd.io
 usermod -aG docker vagrant
 systemctl enable --now docker
 
+CACHE_DIR="/vagrant/docker-cache"
+
+load_or_pull() {
+  local image="$1"
+  local archive="$2"
+
+  if [ -f "${CACHE_DIR}/${archive}" ]; then
+    echo "==> Loading ${image} from ${CACHE_DIR}/${archive}"
+    docker load -i "${CACHE_DIR}/${archive}"
+  else
+    echo "==> Pulling ${image}"
+    docker pull "${image}"
+  fi
+}
+
 echo "==> Juice Shop"
-docker pull bkimminich/juice-shop:latest
+load_or_pull "bkimminich/juice-shop:latest" "juice-shop.latest.tar.gz"
 docker rm -f juice-shop >/dev/null 2>&1 || true
 docker run -d \
   --name juice-shop \
@@ -29,7 +44,7 @@ docker run -d \
   bkimminich/juice-shop:latest
 
 echo "==> OWASP VulnerableApp"
-docker pull sasanlabs/owasp-vulnerableapp:latest
+load_or_pull "sasanlabs/owasp-vulnerableapp:latest" "owasp-vulnerableapp.latest.tar.gz"
 docker rm -f owasp-vulnerableapp >/dev/null 2>&1 || true
 docker run -d \
   --name owasp-vulnerableapp \
@@ -38,7 +53,7 @@ docker run -d \
   sasanlabs/owasp-vulnerableapp:latest
 
 echo "==> WebGoat"
-docker pull webgoat/webgoat:latest
+load_or_pull "webgoat/webgoat:latest" "webgoat.latest.tar.gz"
 docker rm -f webgoat >/dev/null 2>&1 || true
 docker run -d \
   --name webgoat \

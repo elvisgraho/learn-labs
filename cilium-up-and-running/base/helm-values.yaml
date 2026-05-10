@@ -1,25 +1,132 @@
+# Base Cilium values for the shared kind lab.
+#
+# Keep this file conservative enough that `./setup.sh` can always create a
+# working cluster. Chapter-specific experiments are listed below as commented
+# blocks so you can enable one family of features at a time.
+
 cluster:
   name: kind-kind
-ipam:
-  mode: kubernetes
+
 operator:
   replicas: 1
+
+# ---------------------------------------------------------------------------
+# Default datapath for the base lab
+# ---------------------------------------------------------------------------
+#
+# Tunnel mode is the safest default for kind because the underlay only needs
+# node-to-node connectivity. PodCIDRs do not need to be routable by Docker/kind.
 routingMode: tunnel
 tunnelProtocol: vxlan
+
+# Use Kubernetes host-scope IPAM for the base lab. It is simple and stable.
+# Do not switch IPAM mode on an existing cluster; recreate kind when changing
+# between kubernetes, cluster-pool, or multi-pool modes.
+ipam:
+  mode: kubernetes
+
+# kube-proxy replacement is used by many later service/Gateway examples.
+kubeProxyReplacement: true
+
+# Gateway API controller support. setup.sh installs the matching Gateway API
+# CRDs before Cilium is installed/upgraded.
+gatewayAPI:
+  enabled: true
+
 hubble:
   relay:
     enabled: true
   ui:
     enabled: true
 
-# added config for chapter specific stuff
-kubeProxyReplacement: true
-l2announcements:
-  enabled: true
-devices:
-  - eth0
-gatewayAPI:
-  enabled: true
+# ---------------------------------------------------------------------------
+# Chapter 5: Native routing / auto-direct node routes
+# ---------------------------------------------------------------------------
+#
+# Enable this block only when working on native routing experiments.
+# When enabling it, comment out the tunnel-mode lines above:
+#
+#   routingMode: tunnel
+#   tunnelProtocol: vxlan
+#
+# Then enable:
+#
+# routingMode: native
+# endpointRoutes:
+#   enabled: true
+# autoDirectNodeRoutes: true
+# ipv4NativeRoutingCIDR: 10.0.0.0/8
+#
+# Notes:
+# - `autoDirectNodeRoutes` only makes sense with native routing.
+# - Do not combine this casually with tunnel mode.
+# - If you later test WireGuard or node encryption, review the advisory notes in
+#   chapters/chapter14/review.md and chapters/chapter16/review.md.
 
-loadBalancer:
-  acceleration: native
+# ---------------------------------------------------------------------------
+# Chapter 4/5: Multi-pool IPAM
+# ---------------------------------------------------------------------------
+#
+# Enable this only for IPAM experiments. Recreate the kind cluster before
+# switching to or from this mode.
+#
+# ipam:
+#   mode: multi-pool
+#   operator:
+#     autoCreateCiliumPodIPPools:
+#       default:
+#         ipv4:
+#           cidrs: ["10.10.0.0/16"]
+#           maskSize: 27
+#
+# Notes:
+# - This replaces the base `ipam.mode: kubernetes` block above.
+# - A /27 mask intentionally gives small per-node/pool allocations, which is
+#   useful for exhaustion labs but easy to break if you forget it is enabled.
+
+# ---------------------------------------------------------------------------
+# Chapter 6/8: Load balancer acceleration / XDP
+# ---------------------------------------------------------------------------
+#
+# Keep this disabled in the base kind lab unless you are explicitly testing XDP
+# or load-balancer acceleration behavior.
+#
+# loadBalancer:
+#   acceleration: native
+# devices:
+#   - eth0
+#
+# Notes:
+# - Native acceleration depends on device/kernel support.
+# - If Cilium agents crash after enabling this, disable it first and retest.
+
+# ---------------------------------------------------------------------------
+# Chapter 7/10: L2 announcements and LoadBalancer IP publication
+# ---------------------------------------------------------------------------
+#
+# Enable this only when testing L2 announcements or bare-metal-style external
+# Service exposure.
+#
+# l2announcements:
+#   enabled: true
+# devices:
+#   - eth0
+#
+# Notes:
+# - L2 announcements publish LoadBalancer/External IP reachability on the local
+#   network. Pair this with explicit LB pools and L2 policies from chapter labs.
+# - Do not leave it enabled by default if you want a quiet base cluster.
+
+# ---------------------------------------------------------------------------
+# Chapter 14: Transparent encryption
+# ---------------------------------------------------------------------------
+#
+# WireGuard example switch. Enable only when testing transparent encryption.
+#
+# encryption:
+#   enabled: true
+#   type: wireguard
+#
+# Notes:
+# - Validate with packet captures, not only `cilium status`.
+# - Treat sysdumps/bugtool output as sensitive when WireGuard is enabled.

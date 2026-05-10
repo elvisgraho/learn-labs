@@ -3,3 +3,4 @@
 images
 __pycache__
 .lab-generated/
+*.tar.gz
